@@ -19,8 +19,22 @@
 # server and set the root password); this playbook assumes mariadb.service
 # exists and fails with an explicit message if it does not.
 
+# INTERSECT WITH os_linux, per the rule at orchestrate.yml:23-26 — a bare
+# `role_*` pattern catches every host carrying that Role tag regardless of OS,
+# and this play connects over SSH and drives zypper/dnf/apt. A Windows host
+# tagged Role=db (deployments/custom permits it) would be dragged in and fail
+# the play at fact-gathering.
+#
+# Why os_linux and not a distro group: unlike the Service Desk, the ZMS
+# microservices lab maps a DIFFERENT distro to each service's database
+# (zms_catalog -> distro_amazon, zms_inventory -> distro_sles, zms_orders ->
+# distro_rhel). Ansible host patterns have no grouping, so `role_db:&distro_a:
+# distro_b` would parse as (role_db ∩ distro_a) ∪ distro_b — wrong. The
+# per-service distro selection is done inside roles/zms_app_db, which skips any
+# service whose db_distro_group is not in this host's group_names. The Ubuntu
+# db host therefore still ends the play untouched, as documented above.
 - name: Prepare the MariaDB hosts for the ZMS microservices
-  hosts: "{{ target | default('role_db') }}"
+  hosts: "{{ target | default(zms_app_db_group ~ ':&os_linux') }}"
   gather_facts: true
   vars_files:
     - ../vars/zms-app.yml

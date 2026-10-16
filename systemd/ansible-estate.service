@@ -1,18 +1,47 @@
 [Unit]
 Description=Ansible estate converge (site.yml)
 Wants=network-online.target
-After=network-online.target ansible-bootstrap.service
+After=network-online.target
+
+# ORDERING AGAINST THE SELF-CONVERGE — read this before "fixing" it.
+#
+# This unit used to carry `After=ansible-bootstrap.service` on the line above,
+# which read as "never converge the estate until the control node has converged
+# itself". It did not do that. `After=` only orders units INSIDE A SINGLE
+# TRANSACTION, and these two are started by two independent timers that fire at
+# different times, so each is its own transaction and the directive was inert.
+# It has been removed rather than left to mislead.
+#
+# The ordering is real, but it comes from the timers:
+#   ansible-bootstrap.timer  OnBootSec=2min   OnUnitActiveSec=30min
+#   ansible-estate.timer     OnBootSec=10min  OnUnitActiveSec=60min
+# an 8-minute head start at boot, and a bootstrap cadence twice this one's.
+#
+# Making it enforced instead of merely likely would mean `Requires=` plus
+# `RemainAfterExit=yes` on the bootstrap unit — which also changes when the
+# self-converge re-runs. Not worth it here: converge.sh is idempotent and a run
+# that starts against a half-configured control node fails loudly and is
+# retried an hour later.
 
 [Service]
 Type=oneshot
 User=ubuntu
 WorkingDirectory=/opt/control-repo
-EnvironmentFile=/etc/ansible/estate.env
+# Leading '-' makes the file OPTIONAL. Without it the unit refuses to start at
+# all if /etc/ansible/estate.env is missing, which is the state on any node
+# whose cloud-init was interrupted — so the converge that would surface the
+# problem never runs. converge.sh handles unset vars.
+EnvironmentFile=-/etc/ansible/estate.env
 # Full estate convergence via the runner, which executes each playbook as its own
 # ansible-playbook process so ONE failing role cannot abort the whole chain
 # (import_playbook shares a single process and stops at "NO MORE HOSTS LEFT").
 # The runner still exits non-zero if anything failed, so this unit reports failure.
-Environment=ROLLING_BATCH=25%
+# Blast-radius controls. RAISED 2026-10-15 from 25% to 50%: max_fail_percentage
+# aborts when the failed share of a batch is GREATER than the percentage, and at
+# this estate's size a 25% batch is two or three hosts, so one failure was
+# always over 20% and MAX_FAIL_PCT never tolerated anything. These must stay in
+# step with the defaults in scripts/converge.sh, which explains the arithmetic.
+Environment=ROLLING_BATCH=50%
 Environment=MAX_FAIL_PCT=20
 ExecStart=/bin/bash /opt/control-repo/scripts/converge.sh
 # DC promotion + reboots can take a while; allow up to an hour before systemd

@@ -23,8 +23,19 @@
 # case that really is a mistake: the distro group exists but no host in it also
 # carries Role=db.
 
+# INTERSECT WITH os_linux, per the rule at orchestrate.yml:23-26. A bare
+# `role_web` catches every host carrying Role=web whatever its OS, and this play
+# installs systemd units and a Python venv. The `Skip non-Linux hosts` pre_task
+# below did eventually catch a Windows web host, but only AFTER paying for a
+# full fact gather over the wrong transport; excluding it from the pattern is
+# both cheaper and the documented convention.
+#
+# os_linux rather than a distro group because this one play deliberately spans
+# four distros — each host picks its service from the distro group it is in (see
+# the note above). Ansible host patterns cannot express a union inside an
+# intersection, so the per-distro selection stays in the pre_tasks.
 - name: Deploy the ZMS microservices
-  hosts: "{{ target | default('role_web') }}"
+  hosts: "{{ target | default(zms_app_web_group ~ ':&os_linux') }}"
   gather_facts: true
   vars_files:
     - ../vars/zms-app.yml

@@ -32,7 +32,31 @@ REPO_DIR="${CONTROL_REPO_DIR:-/opt/control-repo}"
 cd "$REPO_DIR" || { echo "FATAL: cannot cd to $REPO_DIR"; exit 1; }
 
 # Blast-radius controls, overridable from the unit or the environment.
-ROLLING_BATCH="${ROLLING_BATCH:-25%}"
+#
+# RAISED 2026-10-15 from 25% to 50%, and the two numbers have to be read
+# together. `max_fail_percentage` aborts a play when the share of FAILED hosts
+# IN THE CURRENT BATCH is strictly GREATER than the percentage — and `serial`
+# rounds its batch size UP. At this estate's size (os_linux is single digits)
+# a 25% batch is two or three hosts, so one failure is 33-50%, which always
+# exceeds 20 and aborts the play. MAX_FAIL_PCT=20 was therefore decorative:
+# every play behaved as if it were 0, and a single unreachable or broken host
+# stopped the whole batch chain.
+#
+# 50% gives a batch of five on a nine-host group, where one failure is exactly
+# 20% — not greater than 20 — so the play tolerates it and carries on, which is
+# what the pairing was always meant to express.
+#
+# Two things to keep in mind before tuning this again:
+#   * The tolerance is a floor, not a guarantee. On a group small enough that
+#     50% is under five hosts (the five-host Windows pool in deployments/adds)
+#     one failure is still over 20% and the play still aborts. That is accepted
+#     — the Windows chain is the AD chain, and a failed DC SHOULD stop it.
+#   * Raising the batch widens the blast radius of a bad change in exchange.
+#     The ceiling on that is deliberate: this never goes to 100%.
+#
+# ansible-estate.service sets both of these as Environment= and the values
+# there must stay in step with these defaults.
+ROLLING_BATCH="${ROLLING_BATCH:-50%}"
 MAX_FAIL_PCT="${MAX_FAIL_PCT:-20}"
 
 # Baseline first, then the Linux role services (independent of AD), then the

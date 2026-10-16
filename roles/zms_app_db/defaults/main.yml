@@ -13,6 +13,27 @@ zms_app_web_group: role_web
 zms_ring_group: ""
 zms_ring_peers: "{{ groups['all'] | default([]) }}"
 
+# ADDED 2026-10-15, for the same reason as the matching block in
+# roles/zms_microservice/defaults/main.yml: both were read with no default, so
+# the role was only runnable from playbooks/zms-app-db.yml and failed on an
+# undefined variable anywhere else.
+
+# The service -> schema map. EMPTY on purpose — vars/zms-app.yml is the single
+# source of truth and duplicating it here would let the two drift. The
+# consequence of the empty default is benign and deliberate: the first task
+# resolves zms_my_schemas to [] and the host ends at the `end_host` below it,
+# so the role no-ops instead of half-configuring a database. A run that
+# unexpectedly converges zero schemas means vars/zms-app.yml was not loaded.
+zms_app_services: {}
+
+# MariaDB root credential. Supplied by the calling play, which reads it from the
+# consolidated secret inline (never binding the whole credentials document to a
+# variable — see inventory/group_vars/all.yml). Empty here so an accidental
+# standalone run fails at the mysql_* login with a clear access-denied rather
+# than an undefined variable; the play's own pre_task assert is what catches a
+# missing password properly.
+zms_mysql_root_password: ""
+
 # Where the drop-in config goes, per family. A drop-in rather than an edit of
 # the distro's own file: editing my.cnf in place means every distro needs a
 # different lineinfile and a package upgrade can clobber it.

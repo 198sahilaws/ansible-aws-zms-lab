@@ -76,12 +76,19 @@ def get_stock(product_id):
 
 @app.get("/warehouses")
 def warehouses():
+    # Alias is `line_count`, not `lines`: LINES is a MySQL/MariaDB reserved
+    # word and an unquoted `AS lines` is parse error 1064. The response key
+    # stays "lines" so the API shape is unchanged. Same fix as orders.py.
     rows = db.query(
-        "SELECT warehouse, COUNT(*) AS lines, SUM(on_hand) AS on_hand, "
+        "SELECT warehouse, COUNT(*) AS line_count, SUM(on_hand) AS on_hand, "
         "       SUM(reserved) AS reserved "
         "FROM stock GROUP BY warehouse ORDER BY warehouse")
-    return jsonify({"service": "inventory",
-                    "warehouses": [base.numeric_row(r) for r in rows]})
+    out = []
+    for r in rows:
+        row = base.numeric_row(r)
+        row["lines"] = row.pop("line_count")
+        out.append(row)
+    return jsonify({"service": "inventory", "warehouses": out})
 
 
 @app.get("/lowstock")

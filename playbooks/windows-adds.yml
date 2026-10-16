@@ -21,6 +21,32 @@
     # dsrm_password. Resolved field-scoped inline (see group_vars/all.yml note).
     dsrm_password: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).dsrm_password }}"
   tasks:
+    # GUARD THE CARDINALITY FIRST.
+    # This play promotes its target to the first DC of a NEW forest. Run it
+    # against two hosts and you get two SEPARATE forests that both answer to
+    # alcor.co.in — same name, no trust, no replication — and the domain joins
+    # that follow land on whichever one DNS happens to return. Nothing later in
+    # the play detects that; it is only visible weeks on, as "intermittent"
+    # authentication failures.
+    #
+    # A second writable DC is a different operation: tag the instance Role=adc
+    # and run playbooks/windows-adc.yml, which JOINS the existing forest.
+    # (assert is a local action, so this still evaluates on an unreachable host
+    # and is placed ahead of the end_host guard deliberately.)
+    - name: Assert exactly one host carries Role=dc
+      ansible.builtin.assert:
+        that:
+          - groups['role_dc'] | default([]) | length == 1
+        fail_msg: >-
+          role_dc contains {{ groups['role_dc'] | default([]) | length }} hosts
+          ({{ groups['role_dc'] | default([]) | join(', ') }}). This playbook
+          builds a NEW forest, so it must have exactly one target — two would
+          create two unrelated forests both named {{ ad_domain_name }}.
+          Additional writable DCs belong to Role=adc and
+          playbooks/windows-adc.yml. Fix the Role tag in terraform.tfvars
+          (windows_server_roles) and re-run the inventory.
+        success_msg: "Single forest root: {{ groups['role_dc'] | first }}"
+
     - name: Skip hosts that could not be reached (no facts gathered = unreachable)
       ansible.builtin.meta: end_host
       when: ansible_facts | length == 0

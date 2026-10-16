@@ -30,6 +30,33 @@ zms_app_db_user: zmsapp
 zms_ring_group: ""
 zms_ring_peers: "{{ groups['all'] | default([]) }}"
 
+# ADDED 2026-10-15. The role read all four of the following with no default, so
+# anything that reached a task or template without vars/zms-app.yml loaded died
+# on an undefined variable — `--check` against a fresh host, a `--tags` run that
+# skipped the play's vars_files, or any direct `roles:` include. vars/zms-app.yml
+# remains the SINGLE SOURCE OF TRUTH and overrides every one of these; they are
+# here so the failure mode is a readable message instead of a Jinja stack trace.
+
+# Inventory groups the service/database lookups start from. Same values as
+# vars/zms-app.yml.
+zms_app_web_group: role_web
+zms_app_db_group: role_db
+
+# The service -> port/distro/schema map. EMPTY on purpose: duplicating the real
+# map here would create a second source of truth that drifts from
+# vars/zms-app.yml. An empty map means templates/service.env.j2 writes no peer
+# ZMS_*_URL lines, which is a visibly broken env file rather than a traceback —
+# if you see that, the playbook did not load vars/zms-app.yml.
+zms_app_services: {}
+
+# Fake-data volume. These MUST match vars/zms-app.yml: catalog and inventory
+# generate their rows independently from this seed and the same product-id
+# range, and that is the only reason product 42 lines up across the two schemas.
+# Change them in both places or not at all.
+zms_app_seed_products: 240
+zms_app_seed_orders: 320
+zms_app_seed_random_seed: 20260829
+
 zms_app_health_retries: 12
 zms_app_health_delay: 5
 

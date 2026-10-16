@@ -15,10 +15,16 @@
   tasks:
     # gather_facts is false here, so guard reachability explicitly — otherwise an
     # unreachable host proceeds and fails hard on the registered py_ver variable.
+    # `ignore_errors`, NOT `failed_when: false`: the latter REWRITES
+    # winrm_probe.failed to False, so the guard below could only ever trip on
+    # .unreachable and a host that answered but rejected the credentials sailed
+    # straight into the chocolatey task. ignore_errors keeps .failed truthful
+    # and still lets the play continue. (Play-level ignore_unreachable covers
+    # the other half.)
     - name: Probe WinRM reachability
       ansible.windows.win_ping:
       register: winrm_probe
-      failed_when: false
+      ignore_errors: true
       changed_when: false
 
     - name: Skip hosts that are not reachable over WinRM

@@ -29,15 +29,21 @@
     allowerasing: true
   when: ansible_facts['os_family'] == "RedHat"
 
+# `ignore_errors`, NOT `failed_when: false`. The two are not interchangeable
+# here: `failed_when: false` REWRITES result.failed to False, so the fallback
+# below could never fire — and because this used to be a `loop`, it zeroed
+# `.results[].failed` too, defeating the selectattr guard as well. The task was
+# dead code on every SLES host. `ignore_errors: true` keeps .failed honest while
+# still letting the play continue. The loop is also gone: zypper takes a list,
+# and one transaction resolves both packages together.
 - name: Install a modern Python (SUSE family, best effort)
   community.general.zypper:
-    name: "{{ item }}"
+    name:
+      - python311
+      - python311-pip
     state: present
-  loop:
-    - python311
-    - python311-pip
   register: zms_suse_python
-  failed_when: false
+  ignore_errors: true
   when: ansible_facts['os_family'] == "Suse"
 
 - name: Fall back to the system Python packages (SUSE family)
@@ -46,10 +52,10 @@
       - python3
       - python3-pip
     state: present
-  failed_when: false
+  ignore_errors: true
   when:
     - ansible_facts['os_family'] == "Suse"
-    - zms_suse_python is failed or (zms_suse_python.results | default([]) | selectattr('failed', 'defined') | selectattr('failed') | list | length) > 0
+    - zms_suse_python is failed
 
 # Ask the host what it has rather than mapping distro -> interpreter in a
 # variable. A variable map is wrong the moment an image changes; this is not.

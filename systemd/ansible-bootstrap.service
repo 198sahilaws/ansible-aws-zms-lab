@@ -7,7 +7,13 @@ After=network-online.target
 Type=oneshot
 User=ubuntu
 WorkingDirectory=/opt/control-repo
-EnvironmentFile=/etc/ansible/estate.env
+# Leading '-' makes the file OPTIONAL. Without it the unit fails to start with
+# a bare "Failed to load environment files" if /etc/ansible/estate.env is
+# missing — which is exactly the state on a node whose cloud-init was
+# interrupted, i.e. the node that most needs its bootstrap to run and write
+# that file. The script tolerates unset vars; a hard dependency on the file is
+# a deadlock, not a safety check.
+EnvironmentFile=-/etc/ansible/estate.env
 # Invoke via /bin/bash so a lost execute bit (e.g. after a fresh git clone on a
 # filesystem that dropped the mode) can't cause a systemd 203/EXEC failure.
 ExecStart=/bin/bash /opt/control-repo/scripts/reconverge.sh

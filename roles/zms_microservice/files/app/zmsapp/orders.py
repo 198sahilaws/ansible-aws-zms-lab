@@ -50,16 +50,22 @@ def list_orders():
 
     clause = (" WHERE " + " AND ".join(where)) if where else ""
     total = db.query_one("SELECT COUNT(*) AS n FROM orders" + clause, params)["n"]
+    # NOTE: the alias is `line_count`, not `lines`. LINES is a reserved word in
+    # both MySQL and MariaDB (it is the LOAD DATA ... LINES TERMINATED BY
+    # keyword), so an unquoted `AS lines` is a parse error 1064 and this whole
+    # endpoint 500s. The JSON key stays "lines" -- that is the published API
+    # shape -- only the SQL identifier changed.
     rows = db.query(
         "SELECT o.*, "
-        "  (SELECT COUNT(*) FROM order_items i WHERE i.order_id = o.id) AS lines "
+        "  (SELECT COUNT(*) FROM order_items i WHERE i.order_id = o.id) "
+        "    AS line_count "
         "FROM orders o" + clause +
         " ORDER BY placed_at DESC LIMIT %s OFFSET %s", params + [limit, offset])
 
     out = []
     for r in rows:
         item = _order_row(r)
-        item["lines"] = r["lines"]
+        item["lines"] = r["line_count"]
         out.append(item)
 
     return jsonify({"service": "orders", "total": total, "limit": limit,
