@@ -299,6 +299,14 @@ def api_comment(ref):
     author = db.query_one(
         "SELECT id FROM users WHERE username = %s", (payload.get("author"),)) \
         or db.query_one("SELECT id FROM users ORDER BY RAND() LIMIT 1")
+    # Both lookups can come back empty on an unseeded database, and until
+    # 2026-10-16 the author["id"] below then raised TypeError -> HTTP 500.
+    # A 500 reads as "the app is broken"; the actual state is "the schema
+    # exists but has no rows", which is an ordinary outcome of running
+    # servicedesk-web.yml before the seeder. Same answer as api_create()
+    # gives for the same condition.
+    if not author:
+        return _json({"error": "no users exist; run the seeder first"}, 409)
 
     db.execute("INSERT INTO comments (ticket_id, author_id, body, is_internal) "
                "VALUES (%s, %s, %s, %s)",

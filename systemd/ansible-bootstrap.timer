@@ -2,9 +2,15 @@
 Description=Periodically re-apply the control node's own configuration
 
 [Timer]
+# Monotonic schedule: 2 minutes after boot, then every 30 minutes of uptime.
+#
+# No Persistent=true. It was set here until 2026-10-16 and did nothing:
+# systemd only honours Persistent= for calendar timers (OnCalendar=), where
+# it means "if the machine was off when this was due, run it at next boot".
+# A monotonic timer has no missed wall-clock occurrence to catch up on — the
+# clock restarts at boot, and OnBootSec= already covers the start-up case.
 OnBootSec=2min
 OnUnitActiveSec=30min
-Persistent=true
 
 [Install]
 WantedBy=timers.target

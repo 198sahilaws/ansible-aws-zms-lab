@@ -50,8 +50,18 @@
         name: "{{ item }}"
         state: present
       loop: "{{ mysql_python_packages }}"
-      register: mysql_py_rpm
-      failed_when: false
+      # ignore_errors, not failed_when: false — and no register. The result of
+      # this task was captured as mysql_py_rpm and then read by nothing: the
+      # authoritative answer is the import probe immediately below, which is
+      # the whole point of the best-effort pattern. A register nobody consumes
+      # reads like a missing condition and invites someone to add one.
+      #
+      # On the error handling: failed_when: false does not merely tolerate a
+      # failure, it REWRITES result.failed to False — per item on a loop — so
+      # the run output stops naming which package names were unavailable.
+      # ignore_errors leaves the failure visible and still lets the play
+      # continue, which is what "best effort" is supposed to mean here.
+      ignore_errors: true
 
     - name: Check whether the Python MySQL client is importable
       ansible.builtin.command: python3 -c "import pymysql"

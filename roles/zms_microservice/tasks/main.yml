@@ -165,11 +165,16 @@
   ansible.builtin.include_tasks: seed.yml
   when: zms_service_has_db | bool
 
+# Included on the orders host whether or not the generator is enabled. The
+# enable/disable branch lives INSIDE generator.yml so that flipping
+# zms_app_generator_enabled to false actually stops the timer. Guarding the
+# include on the flag (as this did until 2026-10-16) only skipped the enable
+# task, which left an already-running zms-order-generator.timer ticking
+# forever with no task left to stop it. Same shape as
+# roles/servicedesk_client/tasks/main.yml:65-81.
 - name: Install the order traffic generator
   ansible.builtin.include_tasks: generator.yml
-  when:
-    - zms_service_name == 'orders'
-    - zms_app_generator_enabled | bool
+  when: zms_service_name == 'orders'
 
 - name: Wait for the service to answer its health endpoint
   ansible.builtin.uri:
@@ -186,9 +191,30 @@
 # A 503 means the process is alive but its database is not reachable — the most
 # common outcome of a half-finished lab. Say so precisely instead of leaving a
 # green converge and a broken page.
+#
+# WARN, DO NOT FAIL (changed 2026-10-16). This task used to call
+# ansible.builtin.fail, which made a 503 a converge failure here while
+# roles/servicedesk_app/tasks/main.yml:198-211 treated the identical answer as
+# a valid, diagnosable state. Two labs, two verdicts on the same signal.
+#
+# Tolerating it is the correct side of that disagreement, for two reasons.
+# First, 503 is a DELIBERATE failure mode in this estate: both demo apps are
+# built to degrade loudly rather than crash, and /health sets
+# status="degraded" before returning it. Treating the app's designed-in signal
+# as a runner error loses that distinction. Second, converge.sh runs each
+# playbook separately in a fixed order, so an estate caught part-way through
+# zms-app-db.yml legitimately shows 503 on the services deployed before it —
+# a red unit, an SNS alert, and a condition that resolves itself on the next
+# tick thirty minutes later.
+#
+# The trade accepted: a service that is genuinely and permanently unable to
+# reach its database no longer stops the run. It is still reported here on
+# every converge, and playbooks/zms-app-verify.yml still asserts on it — run
+# that by hand when you want a hard answer.
 - name: Report a service that is up but cannot reach its database
-  ansible.builtin.fail:
+  ansible.builtin.debug:
     msg: >-
+      DEGRADED (HTTP 503) —
       zms-{{ zms_service_name }} is running on {{ inventory_hostname }} but
       cannot reach {{ zms_db_host }}:3306/{{ zms_service_spec.db_name }}.
       Run playbooks/zms-app-db.yml first, then check MariaDB's bind-address and

@@ -139,10 +139,32 @@ WINDOWS_PLAYS=(
   playbooks/windows-client.yml
 )
 
+usage() {
+  echo "Usage: ${0##*/} [--linux|--windows]" >&2
+  echo "  (no argument runs the full estate: Linux chain then Windows AD chain)" >&2
+}
+
+# The catch-all MUST be an error, not a fallback to the full estate. Until
+# 2026-10-16 the default arm ran LINUX_PLAYS + WINDOWS_PLAYS, so a typo
+# (./converge.sh --linuxx) silently ran all 27 playbooks INCLUDING the Windows
+# AD chain against an operator who had asked for Linux only. "No argument"
+# is now its own arm, so only a bare invocation gets the full estate.
+if [ "$#" -gt 1 ]; then
+  echo "FATAL: too many arguments (expected at most one, got $#)" >&2
+  usage
+  exit 2
+fi
+
 case "${1:-}" in
+  "")        PLAYS=("${LINUX_PLAYS[@]}" "${WINDOWS_PLAYS[@]}") ;;
   --linux)   PLAYS=("${LINUX_PLAYS[@]}") ;;
   --windows) PLAYS=("${WINDOWS_PLAYS[@]}") ;;
-  *)         PLAYS=("${LINUX_PLAYS[@]}" "${WINDOWS_PLAYS[@]}") ;;
+  -h|--help) usage; exit 0 ;;
+  *)
+    echo "FATAL: unknown argument '$1'" >&2
+    usage
+    exit 2
+    ;;
 esac
 
 FAILED=()

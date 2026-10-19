@@ -68,9 +68,20 @@ git reset --hard "origin/${BRANCH}"
 # after which this line becomes a no-op.
 chmod +x scripts/*.sh 2>/dev/null || true
 
-# Refresh collections. --upgrade so changed version pins actually replace an
-# already-installed version (otherwise galaxy leaves the old one in place).
-ansible-galaxy collection install --upgrade -r requirements.yml
+# Collections are NOT refreshed here. They used to be, with an
+#   ansible-galaxy collection install --upgrade -r requirements.yml
+# immediately above — but bootstrap.yml's "Install required collections" task
+# runs the identical command moments later in the ansible-playbook call below,
+# so every bootstrap tick paid for two full galaxy resolutions against the
+# network. At a 30-minute cadence that is 96 redundant installs a day.
+#
+# The playbook's copy is the one that survives, for two reasons: it reports
+# changed/ok in the play output where anyone reading a converge log will see
+# it, and it is still correct when bootstrap.yml is run by hand without this
+# script. The bare-node chicken-and-egg that motivated doing it in the shell
+# first is already handled a layer down — the control node's cloud-init runs
+# `ansible-galaxy collection install -r requirements.yml -p collections`
+# before this script ever executes (see modules/ansible-control/cloud-init.yaml).
 
 # AWS_REGION and ANSIBLE_SECRET_NAME are injected into the environment by the
 # control node's cloud-init (Terraform module.secrets / ansible-control). The

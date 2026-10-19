@@ -49,10 +49,18 @@ keyed_groups:
   - key: tags.OSVersion
     prefix: osver
     separator: "_"
+  # These two carry an explicit separator purely for consistency with their
+  # four siblings. "_" is the plugin default, so the group names (role_web,
+  # env_zms-lab) are byte-for-byte what they were before 2026-10-16 — but
+  # being the only two entries without the line made it look like a deliberate
+  # exception, and the obvious "fix" for a reader who assumes no separator
+  # means no separator is to rename every role_* group in the repo.
   - key: tags.Role
     prefix: role
+    separator: "_"
   - key: tags.Environment
     prefix: env
+    separator: "_"
   # APPLICATION ENVIRONMENT RING -> appenv_prod, appenv_uat, appenv_dev.
   #
   # A SECOND environment axis, and the distinction matters. `Environment` above

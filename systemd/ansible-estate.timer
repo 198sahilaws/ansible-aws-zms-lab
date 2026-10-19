@@ -2,9 +2,14 @@
 Description=Periodically converge the managed estate
 
 [Timer]
+# Monotonic schedule: 10 minutes after boot, then hourly. The 10-minute delay
+# is deliberate — it lets ansible-bootstrap.timer (2min) finish preparing the
+# control node before the estate converge starts.
+#
+# No Persistent=true. See the explanation in ansible-bootstrap.timer: it only
+# applies to OnCalendar= timers, and both of ours are monotonic.
 OnBootSec=10min
 OnUnitActiveSec=60min
-Persistent=true
 
 [Install]
 WantedBy=timers.target

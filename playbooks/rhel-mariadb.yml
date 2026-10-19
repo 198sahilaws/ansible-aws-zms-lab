@@ -50,8 +50,10 @@
         name: "{{ item }}"
         state: present
       loop: "{{ mysql_python_packages }}"
-      register: mysql_py_rpm
-      failed_when: false
+      # No register (nothing read it) and ignore_errors rather than
+      # failed_when: false, so a missing package name still shows in the run
+      # output. Reasoning in full in amazonlinux-mysql.yml.
+      ignore_errors: true
 
     - name: Check whether the Python MySQL client is importable
       ansible.builtin.command: python3 -c "import pymysql"

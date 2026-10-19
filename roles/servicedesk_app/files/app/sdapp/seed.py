@@ -224,6 +224,15 @@ def _fill(rng, template, names):
 
 def build(rng, now):
     """Produce (users, tickets, comments) as plain tuples ready for executemany."""
+    # Every ticket needs a requester, and the split below always takes agents
+    # off the front of the list, so a dataset with fewer than two people
+    # cannot be built at all. Say that here rather than letting it surface as
+    # an IndexError from rng.choice() several dozen lines later.
+    if config.SEED_USERS < 2:
+        raise ValueError(
+            "SEED_USERS must be at least 2 — one agent and one requester — "
+            "but got %r. Check sd_seed_users." % (config.SEED_USERS,))
+
     people = []
     seen = set()
     while len(people) < config.SEED_USERS:
@@ -235,7 +244,15 @@ def build(rng, now):
         people.append((first, last, username))
 
     # First quarter of the list are the agents who get tickets assigned.
-    n_agents = max(3, config.SEED_USERS // 4)
+    #
+    # The outer min() is the part that matters and was missing until
+    # 2026-10-16. The floor of three agents is sensible at the default
+    # SEED_USERS, but at SEED_USERS == 3 it consumed the entire roster:
+    # requester_ids came out empty and the first rng.choice() on it raised
+    # IndexError. Only reachable through a hand-run `-e sd_seed_users=3`, but
+    # it failed with a traceback from deep inside the generator rather than
+    # anything that named the setting. Keep at least one requester.
+    n_agents = min(max(3, config.SEED_USERS // 4), config.SEED_USERS - 1)
     users = []
     for i, (first, last, username) in enumerate(people):
         role = "agent" if i < n_agents else "requester"

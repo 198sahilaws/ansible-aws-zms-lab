@@ -204,6 +204,12 @@
     # an opaque converge failure. On the web tier there are now two ways to
     # get a 503 — database down, or middleware down — and the body says which;
     # the debug task below prints both legs for exactly that reason.
+    #
+    # This is now the estate-wide convention, not just this role's. As of
+    # 2026-10-16 roles/zms_microservice/tasks/main.yml:191-230 handles its own
+    # 503 the same way — it used to fail the converge instead. If you ever
+    # change the verdict here, change it there too; the full reasoning for
+    # tolerating rather than failing is written out at that site.
     status_code: [200, 503]
   register: sd_health
   until: sd_health.status in [200, 503]

@@ -52,6 +52,16 @@ export ANSIBLE_LOG_PATH="${OUT_DIR}/ansible-collect.log"
 # immediately after the first debug bundle was collected. Fact caching was then
 # silently off for every run, so the estate re-gathered facts from scratch each
 # time. Pin this process to the in-memory cache so it touches nothing on disk.
+#
+# KEEP THIS. It was nearly deleted on 2026-10-16 as dead weight, on the
+# reasoning that ansible.cfg had no `gathering = smart` so the on-disk cache
+# was written and never read — protecting a cache that bought nothing. That
+# reasoning expired in the same change that found it: `gathering = smart` is
+# now set, the cache IS read, and converge.sh's 27 separate ansible-playbook
+# processes depend on it. One sudo-run debug bundle without this line would
+# hand the cache directory to root and silently take fact caching away from
+# every converge after it — the exact regression described above, now with a
+# real cost attached.
 export ANSIBLE_CACHE_PLUGIN=memory
 [ -f "$ENV_FILE" ] && { set -a; . "$ENV_FILE" 2>/dev/null || true; set +a; }
 # export, not a plain assignment. runsh() below executes `bash -lc`, and the
@@ -151,16 +161,25 @@ section "INVENTORY (structure only)"
 runsh "ansible-inventory --graph" "cd '${REPO_DIR}' && ansible-inventory --graph 2>&1"
 
 # 6) AWS IAM role via IMDSv2 (role name + HTTP status only, never the credentials)
+#
+# The probes below were rewritten as if/elif/else on 2026-10-16. They used the
+# same `<guard> && <probe> || echo '<guard failed>'` shape already called out
+# for the DNS probes in section 8 — which is not an if/else. When the guard
+# PASSES and the probe then fails, the `||` branch fires anyway and the bundle
+# reports the guard's message. The practical effect was that expired or absent
+# credentials were reported as "aws CLI not installed", and a describe-secret
+# the role has no permission for was reported as "ANSIBLE_SECRET_NAME unset".
+# Both send whoever reads the bundle after entirely the wrong problem.
 section "AWS IAM ROLE (IMDSv2)"
 runsh "IMDSv2 token (status)" "curl -s -o /dev/null -w 'HTTP %{http_code}\n' -X PUT '${IMDS}/latest/api/token' -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' --max-time 10 || echo 'IMDS unreachable'"
 runsh "attached IAM role name" "T=\$(curl -s -X PUT '${IMDS}/latest/api/token' -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' --max-time 10); curl -s -H \"X-aws-ec2-metadata-token: \$T\" --max-time 10 '${IMDS}/latest/meta-data/iam/security-credentials/' 2>&1 || echo 'no instance role / IMDS unreachable'"
-runsh "role creds endpoint (status only, NOT the creds)" "T=\$(curl -s -X PUT '${IMDS}/latest/api/token' -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' --max-time 10); R=\$(curl -s -H \"X-aws-ec2-metadata-token: \$T\" --max-time 10 '${IMDS}/latest/meta-data/iam/security-credentials/'); [ -n \"\$R\" ] && curl -s -o /dev/null -w 'HTTP %{http_code}\n' -H \"X-aws-ec2-metadata-token: \$T\" --max-time 10 \"${IMDS}/latest/meta-data/iam/security-credentials/\$R\" || echo 'no role'"
-runsh "sts get-caller-identity (identifiers only)" "command -v aws >/dev/null 2>&1 && aws sts get-caller-identity ${REGION:+--region $REGION} 2>&1 || echo 'aws CLI not installed'"
+runsh "role creds endpoint (status only, NOT the creds)" "T=\$(curl -s -X PUT '${IMDS}/latest/api/token' -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' --max-time 10); R=\$(curl -s -H \"X-aws-ec2-metadata-token: \$T\" --max-time 10 '${IMDS}/latest/meta-data/iam/security-credentials/'); if [ -z \"\$R\" ]; then echo 'no role attached'; else curl -s -o /dev/null -w 'HTTP %{http_code}\n' -H \"X-aws-ec2-metadata-token: \$T\" --max-time 10 \"${IMDS}/latest/meta-data/iam/security-credentials/\$R\" || echo \"role '\$R' attached but creds endpoint unreachable (curl exit \$?)\"; fi"
+runsh "sts get-caller-identity (identifiers only)" "if command -v aws >/dev/null 2>&1; then aws sts get-caller-identity ${REGION:+--region $REGION} 2>&1 || echo \"aws CLI present but sts call failed (exit \$?) -- see the error above\"; else echo 'aws CLI not installed'; fi"
 
 # 7) Secrets Manager reachability (describe metadata only - never the value)
 section "SECRETS MANAGER (metadata only)"
 runsh "ANSIBLE_SECRET_NAME set?" "[ -n \"\${ANSIBLE_SECRET_NAME:-}\" ] && echo \"ANSIBLE_SECRET_NAME=\${ANSIBLE_SECRET_NAME}\" || echo 'ANSIBLE_SECRET_NAME NOT set'"
-runsh "describe-secret (no value)" "command -v aws >/dev/null 2>&1 && [ -n \"\${ANSIBLE_SECRET_NAME:-}\" ] && aws secretsmanager describe-secret --secret-id \"\$ANSIBLE_SECRET_NAME\" ${REGION:+--region $REGION} 2>&1 | head -n 40 || echo 'aws CLI missing or ANSIBLE_SECRET_NAME unset'"
+runsh "describe-secret (no value)" "if ! command -v aws >/dev/null 2>&1; then echo 'aws CLI not installed'; elif [ -z \"\${ANSIBLE_SECRET_NAME:-}\" ]; then echo 'ANSIBLE_SECRET_NAME unset -- estate.env not loaded?'; else aws secretsmanager describe-secret --secret-id \"\$ANSIBLE_SECRET_NAME\" ${REGION:+--region $REGION} 2>&1 | head -n 40; fi"
 
 # 8) DNS + egress
 section "DNS / NETWORK EGRESS"
@@ -189,7 +208,12 @@ section "ANSIBLE LOGS"
 copy "${LOG_DIR}/ansible.log" ansible.log
 copy "${LOG_DIR}/converge-status.log" converge-status.log
 copy "${LOG_DIR}/converge-failures.log" converge-failures.log
-runsh "recent failures in ansible.log" "tail -n 600 '${LOG_DIR}/ansible.log' 2>/dev/null | grep -iE 'fatal|failed=|unreachable|error|traceback' | tail -n 120 || echo 'no ansible.log (try sudo)'"
+# Same guard-shape fix as section 6, with an extra wrinkle: the `|| echo` here
+# could never fire at all, because the last command in the pipeline is `tail`,
+# which exits 0 on empty input. So a clean log produced a silent, empty
+# section, while an unreadable one produced the same silence — the two states
+# that matter most were indistinguishable. Separate them explicitly.
+runsh "recent failures in ansible.log" "if [ ! -r '${LOG_DIR}/ansible.log' ]; then echo 'ansible.log missing or not readable (try sudo)'; else M=\$(tail -n 600 '${LOG_DIR}/ansible.log' | grep -iE 'fatal|failed=|unreachable|error|traceback' | tail -n 120); if [ -n \"\$M\" ]; then printf '%s\n' \"\$M\"; else echo 'log readable, no matching lines in the last 600 -- clean'; fi; fi"
 
 # 11) systemd units + journals
 section "SYSTEMD (timers + services)"

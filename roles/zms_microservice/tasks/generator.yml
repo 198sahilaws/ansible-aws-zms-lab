@@ -2,6 +2,11 @@
 # A systemd timer that POSTs one order a minute through the front door, so the
 # dashboard counters move on their own during a demo. Runs only on the orders
 # host, and only when zms_app_generator_enabled is true.
+#
+# The unit and timer files are written either way; only the timer's run state
+# follows the flag. That makes re-enabling a one-line change with no file
+# churn, and — more importantly — gives the disabled case a task that can
+# actually stop a timer left running by an earlier converge.
 
 - name: Install the generator unit
   ansible.builtin.template:
@@ -27,3 +32,15 @@
     state: "{{ 'restarted' if (zms_gen_unit is changed or zms_gen_timer is changed) else 'started' }}"
     enabled: true
     daemon_reload: true
+  when: zms_app_generator_enabled | bool
+
+- name: Stop the generator timer when disabled
+  ansible.builtin.systemd:
+    name: zms-order-generator.timer
+    state: stopped
+    enabled: false
+    # Needed here too: on a host that has never run the generator the unit
+    # files were only just written, and systemd will not know the timer by
+    # name until it has reloaded.
+    daemon_reload: true
+  when: not (zms_app_generator_enabled | bool)
