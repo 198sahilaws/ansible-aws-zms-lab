@@ -3,8 +3,7 @@
 #
 # SINGLE SOURCE OF TRUTH for the application. Every servicedesk-*.yml playbook
 # loads this file via `vars_files`, so the host/port/schema map is declared once
-# and nothing is hardcoded in a task, template or unit file. Same contract as
-# vars/zms-app.yml.
+# and nothing is hardcoded in a task, template or unit file.
 #
 # WHY GROUP NAMES AND NOT IP ADDRESSES
 # The estate is discovered dynamically (inventory/aws_ec2.yml, hostnames =
@@ -35,8 +34,7 @@
 #
 # ONE ROLE SERVES TWO TIERS. roles/servicedesk_app installs the same payload on
 # the web and middleware hosts; sd_tier (set per-play, not here) picks which
-# Flask app runs. Same idea as roles/zms_microservice being deployed four times
-# with different ZMS_SERVICE values.
+# Flask app runs.
 #
 # PORT 8090 DID NOT MOVE. It is still the front door and still on the Role=web
 # host, so sd-traffic.py, servicedesk-verify.yml, the runbook and every
@@ -125,7 +123,7 @@ sd_app_group_name: sdapp
 # an unchanged tree stays unchanged no matter what this says.
 #
 # Keep in step with __version__ in roles/servicedesk_app/files/app/sdapp/__init__.py.
-sd_app_version: "2.0.0" # 2.x = three tiers; 1.x was the combined web+logic app
+sd_app_version: "2.0.1" # 2.x = three tiers; 1.x was the combined web+logic app
 
 # Two is plenty for a lab and keeps a t3.medium comfortable alongside Apache.
 # Applied to both tiers: the web tier's workers spend their time blocked on the
@@ -144,8 +142,8 @@ sd_seed_days: 90
 sd_seed_random: 20260901
 
 # --- Traffic generator -------------------------------------------------------
-# Runs on the client host as a systemd timer. Interval plus jitter, following
-# the zms-order-generator pattern: without RandomizedDelaySec every host fires
+# Runs on the client host as a systemd timer. Interval plus jitter: without
+# RandomizedDelaySec every host fires
 # on the same second and the flow log shows a synchronised pulse no real estate
 # produces — exactly the artefact that misleads a clustering algorithm.
 sd_traffic_enabled: true

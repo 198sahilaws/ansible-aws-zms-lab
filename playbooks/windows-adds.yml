@@ -2,7 +2,7 @@
 # Promote a Windows Server to the FIRST domain controller of a NEW forest.
 # Root domain: ad_domain_name from inventory/group_vars/os_windows.yml -- the
 # ADDomain tag Terraform sets (examples/adds, examples/custom), else
-# alcor.co.in.
+# safemarch.local.
 #
 #   ansible-playbook playbooks/windows-adds.yml
 #   ansible-playbook playbooks/windows-adds.yml --limit win-dc01
@@ -97,7 +97,7 @@
 
     # WHY THIS EXISTS
     # Promoting the FIRST DC of a new forest migrates the server's local SAM
-    # accounts into the new directory, so local 'zsroot' becomes ALCOR\zsroot.
+    # accounts into the new directory, so local 'zsroot' becomes SAFEMARCH\zsroot.
     # But membership of the LOCAL Administrators group does NOT carry over into
     # Domain Admins - the migrated account lands as an ordinary domain user that
     # happens to sit in BUILTIN\Administrators on this DC.

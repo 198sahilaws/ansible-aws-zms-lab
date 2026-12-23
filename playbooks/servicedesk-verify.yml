@@ -97,11 +97,9 @@
           Service desk is degraded: {{ sd_v_health.json.database | default({}) }}.
           The web and middleware tiers both answered, so this is the database
           leg — check that servicedesk-db.yml ran, that MySQL is listening on
-          0.0.0.0, and that the grant covers the MIDDLEWARE host (it is scoped
-          to that host's /24, and no longer to the web host's). In a ring-fenced
-          estate the grant is derived per ring, so confirm the pattern on
-          {{ sd_mw_host }}'s database matches {{ sd_mw_host }} and not another
-          ring's middleware.
+          0.0.0.0, that the sdapp account exists for any host ('%'), and that
+          the ZMS policy allows {{ sd_mw_host }} to reach the database on 3306
+          (MySQL no longer restricts the source host; ZMS does).
 
     - name: Fetch /health directly from the middleware, bypassing the web tier
       ansible.builtin.uri:

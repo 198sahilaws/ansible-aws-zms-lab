@@ -172,12 +172,12 @@ inventory are picked up.
 
 | Playbook | Default target | What it does |
 |---|---|---|
-| `playbooks/windows-adds.yml` | `role_dc` | Installs AD DS and builds a **new forest** named by the `ADDomain` / `ADNetBIOS` instance tags (default `alcor.co.in` / `ALCOR`; see `inventory/group_vars/os_windows.yml`). DSRM password from Secrets Manager (`ansible-control/adds-dsrm-password`). |
+| `playbooks/windows-adds.yml` | `role_dc` | Installs AD DS and builds a **new forest** named by the `ADDomain` / `ADNetBIOS` instance tags (default `safemarch.local` / `SAFEMARCH`; see `inventory/group_vars/os_windows.yml`). DSRM password from Secrets Manager (`ansible-control/adds-dsrm-password`). |
 | `playbooks/windows-adc.yml` | `role_adc` | Joins the domain then promotes an **additional WRITABLE DC** into the existing forest (`microsoft.ad.domain_controller`, `read_only` unset). Run after `windows-adds.yml`, before `windows-rodc.yml`. **Do not tag a second host `Role=dc`** — `windows-adds.yml` CREATES a forest on every `role_dc` host, so that builds two forests instead of one. |
 | `playbooks/windows-iis.yml` | `role_web` | Enables IIS (`Web-Server` + mgmt console) and starts `W3SVC`. Override `iis_features` for extras. |
 | `playbooks/windows-share.yml` | `role_fileshare` | Creates an SMB share, **Everyone read-only** (share + NTFS). Override `share_name` / `share_path`. |
 | `playbooks/windows-python.yml` | `os_windows` | Installs `python3` from the internal Chocolatey source. Pin with `-e python_version=3.12.4`. |
-| `playbooks/windows-domain-join.yml` | `os_windows` | Joins hosts to the `ADDomain`-tagged forest (default **alcor.co.in**) via `microsoft.ad.membership` (skips `role_dc`, `role_adc` and `role_rodc` — those are promoted by their own playbooks, which member-join first). Join creds from Secrets Manager (`ansible-control/domain-join-credential`, JSON username/password). Set `domain_dns_server` if VPC DNS isn't the DC. |
+| `playbooks/windows-domain-join.yml` | `os_windows` | Joins hosts to the `ADDomain`-tagged forest (default **safemarch.local**) via `microsoft.ad.membership` (skips `role_dc`, `role_adc` and `role_rodc` — those are promoted by their own playbooks, which member-join first). Join creds from Secrets Manager (`ansible-control/domain-join-credential`, JSON username/password). Set `domain_dns_server` if VPC DNS isn't the DC. |
 | `playbooks/windows-rodc.yml` | `role_rodc` | Joins the domain then promotes a **read-only DC** (`microsoft.ad.domain_controller`, `read_only: true`). Run after `windows-adds.yml`. |
 | `playbooks/windows-reset-admin.yml` | `os_windows` | **Recovery tool.** Re-syncs the local admin (`winrm_username`) password to the secret when WinRM auth is rejected (password drift). Enforces the password (reports `changed` every run); **not** in `orchestrate.yml`. Drift case: connect with the currently-working password via `-e ansible_user=... -e ansible_password=...`. |
 
@@ -241,9 +241,10 @@ ansible-playbook playbooks/amazonlinux-mysql.yml -e target=role_db
 
 ## Demo applications
 
-Two Python applications ride on top of the role playbooks above. They exist to
-put real, continuously changing east-west traffic on the estate rather than
-leaving the service ports idle.
+The Service Desk rides on top of the role playbooks above. It exists to put
+real, continuously changing east-west traffic on the estate rather than leaving
+the service ports idle. (The ZMS microservices app was dropped, as in the Azure
+lab; see below.)
 
 ### Service Desk — three tiers, `examples/web-app`
 
@@ -253,7 +254,7 @@ Flask + gunicorn, split across three hosts. Full detail in
 
 | Playbook | Target | What it does |
 |---|---|---|
-| `playbooks/servicedesk-db.yml` | `role_db` ∩ `distro_ubuntu` | Database, app account, MySQL drop-in. Grant is scoped to the **middleware** host's /24, and in a ring-fenced estate to the middleware host in the same ring. |
+| `playbooks/servicedesk-db.yml` | `role_db` ∩ `distro_ubuntu` | Database, app account, MySQL drop-in. The account is granted from any host (`'%'`), as in the Azure lab: ZMS alone decides who reaches 3306. Skips estates with no middleware host. |
 | `playbooks/servicedesk-middleware.yml` | `role_middleware` ∩ `distro_ubuntu` | Business-logic tier on **:8091**. Owns the schema, the seed and the only database credential in the estate. |
 | `playbooks/servicedesk-web.yml` | `role_web` ∩ `distro_ubuntu` | Frontend tier on **:8090**. Renders HTML from the middleware over HTTP; **no** database credentials. |
 | `playbooks/servicedesk-client.yml` | `role_client` ∩ `distro_ubuntu` | `sd-traffic.timer`, a real HTTP client firing every 2 min with jitter. |
@@ -267,29 +268,30 @@ client --HTTP :8090--> web --HTTP :8091--> middleware --MySQL :3306--> db
 Run them in that order; each step depends on the one before it. One role,
 `roles/servicedesk_app`, installs the same payload on the web and middleware
 hosts and `SD_TIER` in the environment file decides which Flask app `wsgi.py`
-imports — the same pattern as `roles/zms_microservice`.
+imports.
 
-`role_middleware` comes from the EC2 tag `Role=middleware`, set by
-`ubuntu_server_roles` in the Terraform repo's `examples/web-app`. The group
+`role_middleware` comes from the EC2 tag `Role=middleware`, set by the
+`middleware` host in `linux_hosts` in the Terraform repo's `examples/web-app`. The group
 name is derived verbatim, so `Role=Middleware` matches nothing.
 
-### ZMS microservices — `zms-app-*.yml`
-
-Catalog, inventory and orders behind a frontend, across the MariaDB hosts. Same
-shape of contract: `vars/zms-app.yml` is the single source of truth and
-`zms-app-verify.yml` is run by hand.
-
-### Both
+### Scheduling
 
 The deploy playbooks are listed in **both** `orchestrate.yml` and the
-`LINUX_PLAYS` array in `scripts/converge.sh`, so the apps self-heal on the hourly
+`LINUX_PLAYS` array in `scripts/converge.sh`, so the app self-heals on the hourly
 timer. Those two lists are maintained by hand and the timer runs `converge.sh` —
 a playbook added to only one of them behaves differently on a schedule than it
 does by hand.
 
-The `*-verify.yml` playbooks are deliberately in neither. They end in asserts, so
-during a deliberate failure demo they would mark the `ansible-estate` unit failed
+`servicedesk-verify.yml` is deliberately in neither. It ends in asserts, so
+during a deliberate failure demo it would mark the `ansible-estate` unit failed
 — noise rather than signal.
+
+### Removed: ZMS microservices app
+
+The cross-distro microservices app (`zms-app-*.yml`, `roles/zms_microservice`,
+`roles/zms_app_db`, `vars/zms-app.yml`) was dropped, as it was in the Azure lab.
+Hosts that already run it keep its services until they are rebuilt; nothing
+converges or removes them any more.
 
 
 ## Flow tests (ZMS learning and enforcement)

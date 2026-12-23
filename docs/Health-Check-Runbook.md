@@ -254,9 +254,8 @@ cd /opt/control-repo
 `converge.sh` runs each playbook as its own `ansible-playbook` process and prints
 a `CONVERGE SUMMARY` block at the end listing passed and failed playbooks. That
 summary is the fastest way to see which tier is broken. Note that
-`servicedesk-verify.yml` and `zms-app-verify.yml` are deliberately excluded from
-it — they end in asserts and would mark the unit failed during a deliberate
-failure demo. Run those by hand.
+`servicedesk-verify.yml` is deliberately excluded from it — it ends in asserts
+and would mark the unit failed during a deliberate failure demo. Run it by hand.
 
 ### Repo and collection hygiene
 
@@ -604,28 +603,24 @@ sudo mysql -e "SHOW DATABASES;"
 sudo mysql -e "SELECT COUNT(*) FROM servicedesk.tickets;"
 ```
 
-The application account `sdapp` is granted **only from the MIDDLEWARE host's
-/24** (e.g. `sdapp`@`10.191.11.%`, derived at converge time from that host's own
-address — three octets, not two), with `servicedesk.*:ALL` and nothing else. It
-therefore cannot connect over the local socket or as `localhost`. To test it the
-way the app does, connect over TCP to the host's own routable address:
+The application account `sdapp` is granted **from any host** (`sdapp`@`%`), as
+in the Azure lab, with `servicedesk.*:ALL` and nothing else. Which hosts can reach
+3306 is decided by ZMS microsegmentation alone. To test it the way the app does,
+connect over TCP to the host's own routable address:
 
 ```bash
 mysql -h DB -u sdapp -p -e "SELECT COUNT(*) FROM servicedesk.tickets;"
 ```
 
-The grant moved from the web host to the middleware host when the tiers were
-split, and from a /16 to a /24 when the ring-fenced deployment put prod, uat and
-dev inside one `10.90.0.0/16` — a /16 there would authorise dev's middleware
-against prod's database. It is a /24 rather than a /32 because a replaced
-instance keeps its subnet but not its address. The web host cannot connect
-because it has no password, not because MySQL would refuse it.
+The grant used to be the middleware host's /24 (e.g. `sdapp`@`10.191.11.%`). That
+was a second enforcement point outside ZMS, so it is gone. The web host cannot
+connect because it has no password, not because MySQL would refuse it.
 
-Narrowing the pattern does not edit the account — in MySQL the host pattern is
-part of the account identity, so a narrowing creates a *second* account and
+Changing the pattern does not edit the account — in MySQL the host pattern is
+part of the account identity, so a new pattern creates a *second* account and
 leaves the first live. `roles/servicedesk_db` therefore sweeps superseded
-`sdapp`@… rows after creating the current one; look for "Removing N superseded
-account(s)" in the converge log.
+`sdapp`@… rows (the old /24 ones included) after creating the current one; look
+for "Removing N superseded account(s)" in the converge log.
 
 The password is in the consolidated secret (`servicedesk_db_password`, written
 by Terraform from `var.servicedesk_db_password`), and is present in
@@ -654,7 +649,7 @@ counts should be stable across rebuilds. A count that drifts is itself a signal.
 
 ```bash
 sudo mysql -e "SELECT user, host, plugin FROM mysql.user;"
-sudo mysql -e "SHOW GRANTS FOR 'sdapp'@'10.%';"
+sudo mysql -e "SHOW GRANTS FOR 'sdapp'@'%';"
 ```
 
 `sdapp` should use `mysql_native_password`, deliberately — MySQL 8 defaults to
@@ -906,12 +901,10 @@ payload to the web host; config `/etc/servicedesk/servicedesk.env`
 `/stats`, `/health`; the only host with a MySQL credential.
 
 **DB.** Unit `mysql`; port 3306; schema `servicedesk` with tables `users`,
-`tickets`, `comments`; account `sdapp`@`<middleware /24>.%` — the first three
-octets of the **middleware** host's address, and in a ring-fenced estate the
-middleware host in the *same ring*. Run
+`tickets`, `comments`; account `sdapp`@`%` (any host; ZMS decides who reaches
+3306, as in the Azure lab). Run
 `SELECT user, host FROM mysql.user WHERE user='sdapp';` to see the live value;
-a bare `10.%` means the derivation fell back and the middleware was not in the
-inventory when `servicedesk-db.yml` ran. Privileges `servicedesk.*:ALL`,
+a leftover `10.x.y.%` row means the sweep has not run since the change. Privileges `servicedesk.*:ALL`,
 plugin `mysql_native_password`; drop-in
 `/etc/mysql/mysql.conf.d/zz-servicedesk.cnf`; socket
 `/var/run/mysqld/mysqld.sock`.

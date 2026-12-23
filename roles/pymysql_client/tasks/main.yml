@@ -16,7 +16,7 @@
 # Order: distro package for that interpreter, then pip for that interpreter,
 # then a hard failure naming the interpreter. Used by playbooks/rhel-mariadb.yml,
 # playbooks/sles-mariadb.yml, playbooks/amazonlinux-mysql.yml and the
-# servicedesk_db and zms_app_db roles, in place of five hand-written copies of
+# servicedesk_db role, in place of the hand-written copies of
 # the old check. Same role as the Azure lab (zms-azure-ansible-lab).
 # Needs gathered facts.
 

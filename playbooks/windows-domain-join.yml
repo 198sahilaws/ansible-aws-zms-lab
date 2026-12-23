@@ -1,6 +1,6 @@
 ---
 # Join Windows machines to the AD domain: ad_domain_name from
-# inventory/group_vars/os_windows.yml (the ADDomain tag), else alcor.co.in.
+# inventory/group_vars/os_windows.yml (the ADDomain tag), else safemarch.local.
 #
 #   ansible-playbook playbooks/windows-domain-join.yml                 # all os_windows (except DCs)
 #   ansible-playbook playbooks/windows-domain-join.yml --limit win-app01
@@ -28,7 +28,7 @@
     # Override with -e domain_dns_server=<ip> if the DC is outside this inventory.
     domain_dns_server: "{{ (groups['role_dc'] | default([]) | first) | default('', true) }}"
     # Optional: place the computer object in a specific OU, e.g.
-    #   ou_path: "OU=Servers,DC=alcor,DC=co,DC=in"
+    #   ou_path: "OU=Servers,DC=safemarch,DC=local"
     ou_path: ""
     # Domain-join account from the single consolidated secret, resolved
     # field-scoped inline (see group_vars/all.yml note).

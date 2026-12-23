@@ -48,9 +48,7 @@
 
 # ansible.mysql needs PyMySQL in the interpreter Ansible runs modules with,
 # which is not always /usr/bin/python3 (RHEL 8 and SLES 15 run python3.11).
-# The old check here tested `python3`, passed on the wrong interpreter, and the
-# mysql_* tasks below then failed. See roles/pymysql_client (shared, as in the
-# Azure lab).
+# See roles/pymysql_client (shared, as in the Azure lab).
 - name: Make PyMySQL importable for the ansible.mysql modules
   ansible.builtin.include_role:
     name: pymysql_client
@@ -108,6 +106,7 @@
 
 - name: Create the application account, scoped to this schema only
   ansible.mysql.mysql_user:
+    column_case_sensitive: true   # the default; explicit so grants never get uppercased column names
     name: "{{ sd_db_user }}"
     host: "{{ sd_db_client_pattern }}"
     password: "{{ sd_db_password }}"
@@ -133,13 +132,16 @@
 # -> /24 when the ring-fenced deployment made 10.90.% span prod, uat and dev.
 # Without this sweep an estate converged before either change keeps a live
 # `sdapp` account authorised from the wider range, and the tightening is
-# cosmetic.
+# cosmetic. Since 2026-11-03 the pattern is '%' (any host; ZMS alone enforces
+# access), and this same sweep drops the old per-ring /24 accounts.
 #
 # Scoped to sd_db_user alone, so it cannot touch root, mysql.sys or anything a
 # different lab created.
 - name: Find superseded accounts for this application user
   ansible.mysql.mysql_query:
-    query: "SELECT host FROM mysql.user WHERE user = %s AND host <> %s"
+    # `host AS host`: MariaDB's mysql.user is a view whose column is `Host`, so a
+    # bare `SELECT host` returns rows keyed `Host` and item.host is undefined.
+    query: "SELECT host AS host FROM mysql.user WHERE user = %s AND host <> %s"
     positional_args:
       - "{{ sd_db_user }}"
       - "{{ sd_db_client_pattern }}"
@@ -164,6 +166,7 @@
 
 - name: Remove the superseded accounts
   ansible.mysql.mysql_user:
+    column_case_sensitive: true   # the default; explicit so grants never get uppercased column names
     name: "{{ sd_db_user }}"
     host: "{{ item.host }}"
     state: absent

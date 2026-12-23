@@ -50,7 +50,7 @@ role is absent is simply not generated:
 | `custom` | whatever its `linux_hosts` / `windows_hosts` contain |
 
 To exercise the whole table in one estate, build it in `custom` with the Service Desk roles
-(Recipe A) plus `dc`, `adc` and `rodc` Windows hosts and both bastions.
+(the recipe in section 6b of its tfvars example) plus `dc`, `adc` and `rodc` Windows hosts and both bastions.
 
 ## What each flow test does
 

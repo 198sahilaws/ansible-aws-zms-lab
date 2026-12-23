@@ -3,11 +3,11 @@
 # Access is granted to share_read_principal (both share-level and NTFS read-only).
 # Default is the built-in "Authenticated Users" — every domain/local account that
 # has logged on, but NOT anonymous/guest (unlike "Everyone"). Override with a
-# specific AD group for least privilege, e.g. -e 'share_read_principal=ALCOR\Share-RO'.
+# specific AD group for least privilege, e.g. -e 'share_read_principal=SAFEMARCH\Share-RO'.
 #
 #   ansible-playbook playbooks/windows-share.yml
 #   ansible-playbook playbooks/windows-share.yml -e share_name=software -e 'share_path=D:\Shares\software'
-#   ansible-playbook playbooks/windows-share.yml -e 'share_read_principal=ALCOR\FileShare-Readers'
+#   ansible-playbook playbooks/windows-share.yml -e 'share_read_principal=SAFEMARCH\FileShare-Readers'
 #   ansible-playbook playbooks/windows-share.yml --limit win-fs01
 
 - name: Create a read-only network share

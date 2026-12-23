@@ -113,9 +113,14 @@
         shell: /usr/sbin/nologin
       when: samba_password | length > 0
 
+    # smbpasswd -s reads the new password twice from stdin. Passing it through
+    # the module's stdin (not a shell printf) keeps it out of the process list
+    # and out of shell quoting, so a ' or $ in the password cannot break the
+    # command.
     - name: Set the Samba password
-      ansible.builtin.shell:
-        cmd: "printf '%s\n%s\n' '{{ samba_password }}' '{{ samba_password }}' | smbpasswd -s -a {{ smb_user }}"
+      ansible.builtin.command:
+        argv: [smbpasswd, -s, -a, "{{ smb_user }}"]
+        stdin: "{{ samba_password }}\n{{ samba_password }}"
       register: smbpw
       changed_when: "'Added user' in smbpw.stdout"
       no_log: true

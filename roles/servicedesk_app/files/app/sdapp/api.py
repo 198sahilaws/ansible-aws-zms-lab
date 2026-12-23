@@ -233,10 +233,19 @@ def database_down(exc):
 
 @app.route("/api/tickets", methods=["GET"])
 def api_list():
+    # A non-numeric or out-of-range ?limit used to escape as a 500 (int() raised,
+    # or LIMIT -5 reached MySQL). It is the caller's mistake, so say so with a 400.
+    raw = request.args.get("limit", "25")
+    try:
+        limit = int(raw)
+    except ValueError:
+        limit = 0
+    if not 1 <= limit <= 200:
+        return _json({"error": "limit must be an integer from 1 to 200", "limit": raw}, 400)
     return _json(queue(status=request.args.get("status", "open"),
                        priority=request.args.get("priority") or None,
                        assignee=request.args.get("assignee") or None,
-                       limit=min(int(request.args.get("limit", 25)), 200)))
+                       limit=limit))
 
 
 @app.route("/api/tickets/<ref>", methods=["GET"])
@@ -270,15 +279,28 @@ def api_create():
     priority = wanted if wanted in PRIORITIES else "P3"
     agent = least_loaded_agent()
 
-    ref = _next_ref()
+    # _next_ref() is MAX+1, and gunicorn runs several workers, so two tickets
+    # created at the same moment can pick the same ref; the second INSERT then
+    # hits the UNIQUE key on ref. That used to surface as a 500. Retry with a
+    # fresh ref instead: by the next attempt the winner's row is visible, so
+    # MAX+1 moves on. Any other database error still propagates.
     now = dt.datetime.now()
-    db.execute(
-        "INSERT INTO tickets (ref, subject, body, category, status, priority, "
-        "requester_id, assignee_id, created_at, updated_at) "
-        "VALUES (%s, %s, %s, %s, 'new', %s, %s, %s, %s, %s)",
-        (ref, subject[:200], (payload.get("body") or "")[:4000],
-         (payload.get("category") or "general")[:32], priority,
-         requester["id"], agent["id"] if agent else None, now, now))
+    for attempt in range(5):
+        ref = _next_ref()
+        try:
+            db.execute(
+                "INSERT INTO tickets (ref, subject, body, category, status, priority, "
+                "requester_id, assignee_id, created_at, updated_at) "
+                "VALUES (%s, %s, %s, %s, 'new', %s, %s, %s, %s, %s)",
+                (ref, subject[:200], (payload.get("body") or "")[:4000],
+                 (payload.get("category") or "general")[:32], priority,
+                 requester["id"], agent["id"] if agent else None, now, now))
+            break
+        except pymysql.err.IntegrityError as exc:
+            # 1062 = ER_DUP_ENTRY. Anything else (a bad foreign key) is a real error.
+            if exc.args and exc.args[0] == 1062 and attempt < 4:
+                continue
+            raise
     return _json({"ref": ref, "status": "new", "priority": priority,
                   "priority_coerced": bool(wanted) and wanted != priority,
                   "assignee": agent["full_name"] if agent else None,

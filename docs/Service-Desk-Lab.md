@@ -75,8 +75,7 @@ That is the test for which side of the line new code goes on: if it needs
 `roles/servicedesk_app` installs the **same** code on the web and middleware
 hosts. `sdapp/wsgi.py` reads `SD_TIER` from the environment file and imports
 either `sdapp.web` or `sdapp.api`. The role is applied twice with different
-`sd_tier` values — the same pattern as `roles/zms_microservice` being deployed
-four times with different `ZMS_SERVICE` values.
+`sd_tier` values.
 
 | File | Tier | Imports |
 |---|---|---|
@@ -105,12 +104,12 @@ The web host has **no** database password. Not an empty one — absent.
   it.
 - `/etc/servicedesk/servicedesk.env` on the web host has no `SD_DB_PASSWORD`
   line.
-- The MySQL grant is scoped to the **middleware** host's /24, not the web
-  host's. The web host could not connect even if it somehow learned the
-  password. In a ring-fenced estate the grant is derived per ring, so `dev`'s
-  middleware is not authorised against `prod`'s database either — the security
-  groups already drop that packet, but a grant looser than the fence is a trap
-  for whoever loosens the fence next.
+- The MySQL account accepts connections from **any host** (`'%'`), as in the
+  Azure lab. Which hosts may reach the database is decided by ZMS
+  microsegmentation alone, not by MySQL host patterns; the old per-subnet
+  grant (the middleware host's /24) was a second enforcement point outside
+  ZMS, so it is gone, and the next converge drops the old /24 account. The web
+  host still cannot log in: it never has the password.
 
 If you are debugging the web tier and feel the urge to paste a secret lookup
 back into `servicedesk-web.yml`, the header comment in that file is there to
@@ -281,9 +280,9 @@ the wrong host.
   which both plays now warn about loudly, because it means
   `/etc/servicedesk/servicedesk.env` on the middleware host holds a credential
   that also authenticates as root on the db host. Set it. Even in the fallback
-  case the *account* is not root: its grant is `servicedesk.*` only, and only
-  from the middleware host's /24 — which in a multi-ring estate is one ring's
-  middleware subnet rather than the whole VPC.
+  case the *account* is not root: its grant is `servicedesk.*` only. It is
+  granted from any host (`'%'`); ZMS policy decides which hosts can reach
+  3306.
 - **The db host runs Oracle MySQL**, not MariaDB, because `ubuntu-mysql.yml`
   installs `mysql-server`. The role probes for `mysql.service` then
   `mariadb.service` rather than mapping from the distro.
@@ -291,11 +290,9 @@ the wrong host.
   verbatim from the EC2 tag, so `Role=Middleware` yields `role_Middleware` and
   matches nothing — the play fails with "no hosts matched" rather than an error
   that mentions casing.
-- **`ubuntu_server_roles` is append-only.** `middleware` is the 4th entry, not
-  the 3rd, even though it sits between web and db logically: the `for_each` key
-  is the list index and the subnet is `subnet_ids[idx % az_count]`, so inserting
-  an entry renames and re-subnets — and therefore **replaces** — every instance
-  after it.
+- **Hosts are keyed by name.** `examples/web-app` defines `linux_hosts` with
+  the keys `web`, `middleware`, `db` and `client` (as in the Azure lab), so
+  adding or removing one host never touches another.
 
 ## What changed in 2.0
 
@@ -315,3 +312,13 @@ Terraform side: `middleware` added to the Linux role allow-lists in
 real gate, and missing it fails the plan with a confusing message. The security
 groups needed no change: they already allow all inbound from within the VPC, so
 8091 was open the moment something listened on it.
+
+### 2.0.1
+
+- `POST /api/tickets` retries with a fresh ref when two workers pick the same
+  `SD-nnnnnn` at once (MySQL error 1062 on the unique key), instead of returning
+  a 500.
+- `GET /api/tickets?limit=` outside 1–200, or not a number, returns a 400 naming
+  the problem instead of a 500.
+- The `sdapp` account is granted from any host (`'%'`), as in the Azure lab; ZMS
+  decides which hosts reach 3306.

@@ -16,4 +16,4 @@ credential leak — web.py never imports them, and the web host has no password.
 """
 # 2.x = three tiers (web / middleware / db). 1.x was the combined web+logic app.
 # Keep in step with sd_app_version in vars/servicedesk.yml.
-__version__ = "2.0.0"
+__version__ = "2.0.1"
