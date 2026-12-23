@@ -25,7 +25,10 @@ populated secrets.
 ├── roles/
 │   └── baseline/             # example cross-platform role
 ├── scripts/
-│   └── reconverge.sh         # cloud-init / timer hook
+│   ├── reconverge.sh         # timer hook: repo refresh + bootstrap.yml
+│   ├── converge.sh           # timer hook: estate converge, one playbook at a time
+│   ├── estate-shell.sh       # manual runs with the timers' environment
+│   └── flow-test.sh          # ZMS flow tests (learn | verify), docs/Flow-Tests.md
 ├── orchestrate.yml           # full estate in dependency order (what the timer runs)
 ├── site.yml                  # baseline only
 ├── bootstrap.yml             # the node configuring itself (localhost)
@@ -289,6 +292,23 @@ during a deliberate failure demo they would mark the `ansible-estate` unit faile
 — noise rather than signal.
 
 
+## Flow tests (ZMS learning and enforcement)
+
+Ported from the Azure lab. Generates every Table 5 flow from its real source host
+so ZMS learns it, and later checks the enforced policy (allowed flows connect,
+denied flows do not). Manual only; no timer runs it.
+
+```bash
+sudo /opt/control-repo/scripts/flow-test.sh learn    # while ZMS learns: allowed flows, 6 rounds
+sudo /opt/control-repo/scripts/flow-test.sh verify   # after enforcement: allowed + denied, once
+```
+
+Details, the flow table and which flows each example estate can produce:
+[`docs/Flow-Tests.md`](docs/Flow-Tests.md). The bastion flows (F5/F6) need the
+Terraform side from Batch 3: SSH from the control node to the Linux bastion and a
+WinRM listener on the Windows bastion (`windows_bastion_winrm`, default true).
+
+
 ## Automated execution (systemd timers)
 
 The control node runs the playbooks on a schedule via systemd. Unit files are in
@@ -321,6 +341,10 @@ user has passwordless `sudo` (default on Ubuntu AMIs, needed for `become`); and
 
 - `ansible-bootstrap.*` runs `scripts/reconverge.sh` — git pull, refresh
   collections, re-apply `bootstrap.yml` (self-heals the control node).
+- Both scripts take the run lock `/opt/control-repo/.git/zms-ansible.lock` (as in
+  the Azure lab): a converge waits up to 15 minutes for it, a repo refresh skips its
+  tick while a converge holds it, and `flow-test.sh` waits for it, so nothing
+  rewrites the repo or its collections under a running converge.
 - `ansible-estate.*` runs **`scripts/converge.sh`**, not `site.yml` and not
   `orchestrate.yml`. The runner invokes each playbook as its own
   `ansible-playbook` process so one failing role cannot abort the rest, then
