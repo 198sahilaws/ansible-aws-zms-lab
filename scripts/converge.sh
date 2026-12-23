@@ -48,7 +48,7 @@ cd "$REPO_DIR" || { echo "FATAL: cannot cd to $REPO_DIR"; exit 1; }
 # get exactly the 20% asked for here. Same as the Azure lab.
 #
 # The Windows baseline play still uses the raw values, so the five-host
-# Windows pool in deployments/adds still aborts on a single failure; that is
+# Windows pool in examples/adds still aborts on a single failure; that is
 # accepted, because the Windows chain is the AD chain.
 #
 # Raising the batch widens the blast radius of a bad change in exchange; the

@@ -57,8 +57,8 @@
         fail_msg: >-
           Neither servicedesk_db_password nor mysql_root_password is set in the
           consolidated secret. Set var.servicedesk_db_password (and
-          var.mysql_root_password) in terraform.tfvars (deployments/web-app or
-          deployments/multi-environment-ring-fencing) and re-apply, then
+          var.mysql_root_password) in secrets.auto.tfvars (examples/web-app or
+          examples/multi-environment-ring-fencing) and re-apply, then
           converge again.
       no_log: true
 
@@ -127,7 +127,7 @@
         msg: >-
           WARNING: servicedesk_db_password is empty in the consolidated secret, so
           '{{ sd_db_user }}' is being created with the MySQL ROOT password. Set
-          var.servicedesk_db_password in terraform.tfvars and re-apply to split
+          var.servicedesk_db_password in secrets.auto.tfvars and re-apply to split
           them. The role will rotate the account's password on the next converge.
       when: sd_db_password_is_root | bool
 

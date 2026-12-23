@@ -18,7 +18,7 @@
   vars:
     # Root password from the single consolidated secret, resolved field-scoped
     # inline (see group_vars/all.yml note). Empty (default) skips the root-password
-    # step; set var.mysql_root_password in terraform.tfvars to enable it.
+    # step; set var.mysql_root_password in secrets.auto.tfvars to enable it.
     mysql_root_password: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).mysql_root_password | default('', true) }}"
   tasks:
     - name: Skip non-Debian hosts
@@ -41,7 +41,7 @@
         enabled: true
 
     - name: Set the MySQL root password (switch root from auth_socket to password auth)
-      community.mysql.mysql_user:
+      ansible.mysql.mysql_user:
         name: root
         host: localhost
         password: "{{ mysql_root_password }}"

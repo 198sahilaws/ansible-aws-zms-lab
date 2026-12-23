@@ -4,7 +4,7 @@ A small internal IT service desk, split across **three tiers on three hosts**:
 Flask + gunicorn rendering HTML on the Ubuntu **web** host, Flask + gunicorn
 holding the business logic on the Ubuntu **middleware** host, and Oracle MySQL
 on the Ubuntu **db** host. A traffic generator on the Ubuntu **client** host
-drives the whole thing. Built for `deployments/web-app`.
+drives the whole thing. Built for `examples/web-app`.
 
 It exists to put realistic, continuously changing data in front of MySQL and to
 make the tiers talk to each other over the network, so the estate produces
@@ -310,7 +310,7 @@ the wrong host.
 | Front door | `:8090` | `:8090`, unchanged |
 
 Terraform side: `middleware` added to the Linux role allow-lists in
-`modules/estate/variables.tf`, `deployments/custom/variables.tf` **and each
+`modules/estate/variables.tf`, `examples/custom/variables.tf` **and each
 `modules/compute-<distro>/variables.tf`** — the child-module validation is the
 real gate, and missing it fails the plan with a confusing message. The security
 groups needed no change: they already allow all inbound from within the VPC, so

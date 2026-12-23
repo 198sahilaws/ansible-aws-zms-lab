@@ -58,7 +58,7 @@ those commands return.
 If `role_middleware` is empty, the estate predates the three-tier split or the
 EC2 tag is wrong. The group name is derived verbatim from the tag, so
 `Role=Middleware` produces `role_Middleware` and matches nothing; check
-`ubuntu_server_roles` in `deployments/web-app/main.tf` and the actual tag with
+`ubuntu_server_roles` in `examples/web-app/main.tf` and the actual tag with
 `ansible-inventory --graph`.
 
 ### Getting a shell
@@ -179,12 +179,25 @@ read it. The systemd units get it via `EnvironmentFile`, but your interactive
 shell does not — and with `ANSIBLE_ESTATE` unset the inventory filter falls back
 to the wildcard `Environment: "*"`, which discovers *every* Terraform-managed
 instance in the account and region, including other deployments. Always load the
-environment before running anything by hand:
+environment before running anything by hand. The estate shell does it (reads the
+file as root, exports it, runs as `ubuntu` in `/opt/control-repo`):
+
+```bash
+sudo /opt/control-repo/scripts/estate-shell.sh                      # interactive shell
+sudo /opt/control-repo/scripts/estate-shell.sh ansible-inventory --graph
+```
+
+or, for one command in your current shell:
 
 ```bash
 set -a; . <(sudo cat /etc/ansible/estate.env); set +a
 echo "region=$AWS_REGION estate=$ANSIBLE_ESTATE"
 ```
+
+From your workstation, `terraform output -raw verify_control_node` in the
+deployment directory prints an SSM Run Command pair that checks all of this
+(cloud-init, estate.env, instance role, inventory tags, secret keys, WinRM 5986
+on every Windows host, timers) without logging in.
 
 If `ansible-inventory --graph` shows more hosts than you expect, this is why.
 
@@ -749,7 +762,7 @@ ansible-playbook playbooks/linux-client.yml
 | `:8090` says degraded but `:8091` returns 200 | The two tiers disagree — usually `SD_TIER` wrong in one env file | §3 and §4 identity checks |
 | Web tier shows "Middleware unreachable" page | Hop two, not the database, whatever the `database` object says | §4 |
 | `/health` 200 but `/stats` all zeros | Schema exists, seed never ran | §5 data checks, then reseed on the MW host |
-| `role_middleware` empty in `ansible-inventory --graph` | Tag missing or miscased (`Role=Middleware` → `role_Middleware`) | Estate shape, `deployments/web-app/main.tf` |
+| `role_middleware` empty in `ansible-inventory --graph` | Tag missing or miscased (`Role=Middleware` → `role_Middleware`) | Estate shape, `examples/web-app/main.tf` |
 | MySQL running but the middleware cannot connect | Bound to `127.0.0.1` — a later-sorting `.cnf` overrode the drop-in | §5, `grep -rn bind-address /etc/mysql/` |
 | `ERROR 1045 ... 'ubuntu'@'localhost'` | No such MySQL account; you need `sudo mysql` | §5 authentication |
 | `ERROR 1045 ... 'sdapp'@'localhost'` | The grant is `sdapp`@`10.%` — connect over TCP to the host's own IP, not the socket | §5 authentication |

@@ -3,7 +3,7 @@
 #
 # Use this when WinRM auth fails with "ntlm: the specified credentials were
 # rejected by the server" because the account password on the VM has DRIFTED from
-# the secret — e.g. windows_admin_password was changed in terraform.tfvars after
+# the secret — e.g. windows_admin_password was changed in secrets.auto.tfvars after
 # the VMs were built (user_data only runs at first boot, so existing VMs keep
 # their original password while the secret now holds the new one).
 #
@@ -46,7 +46,7 @@
         fail_msg: >-
           winrm_username / winrm_password are empty in the secret
           '{{ ansible_secret_name }}'. Set windows_admin_username /
-          windows_admin_password in terraform.tfvars.
+          windows_admin_password (secrets.auto.tfvars).
       no_log: true
 
     - name: Enforce the local admin account, password, and Administrators membership

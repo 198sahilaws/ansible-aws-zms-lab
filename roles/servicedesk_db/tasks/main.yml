@@ -46,42 +46,14 @@
     - sd_db_units.results[0].rc != 0
     - sd_db_units.results[1].rc != 0
 
-# community.mysql needs a Python MySQL client ON THE MANAGED HOST. ubuntu-mysql.yml
-# installs python3-pymysql, but this role must stand alone, so the same
-# best-effort-then-pip pattern the other DB roles use — the package is named
-# differently on every distro and is absent from some repos.
-- name: Check whether the Python MySQL client is importable
-  ansible.builtin.command: python3 -c "import pymysql"
-  register: sd_pymysql
-  changed_when: false
-  failed_when: false
-
-- name: Install a Python MySQL client from the distro repos (best effort)
-  ansible.builtin.package:
-    name: "{{ item }}"
-    state: present
-  loop:
-    - python3-pymysql
-    - python3-PyMySQL
-  failed_when: false
-  when: sd_pymysql.rc != 0
-
-- name: Re-check the Python MySQL client
-  ansible.builtin.command: python3 -c "import pymysql"
-  register: sd_pymysql2
-  changed_when: false
-  failed_when: false
-  when: sd_pymysql.rc != 0
-
-- name: Install PyMySQL from pip as a last resort
-  ansible.builtin.pip:
-    name: PyMySQL
-    state: present
-    extra_args: "--break-system-packages"
-  failed_when: false
-  when:
-    - sd_pymysql.rc != 0
-    - sd_pymysql2.rc | default(1) != 0
+# ansible.mysql needs PyMySQL in the interpreter Ansible runs modules with,
+# which is not always /usr/bin/python3 (RHEL 8 and SLES 15 run python3.11).
+# The old check here tested `python3`, passed on the wrong interpreter, and the
+# mysql_* tasks below then failed. See roles/pymysql_client (shared, as in the
+# Azure lab).
+- name: Make PyMySQL importable for the ansible.mysql modules
+  ansible.builtin.include_role:
+    name: pymysql_client
 
 # WHY THE FILE IS CALLED zz- AND NOT 99-.
 #
@@ -123,7 +95,7 @@
   ansible.builtin.meta: flush_handlers
 
 - name: Create the service desk database
-  community.mysql.mysql_db:
+  ansible.mysql.mysql_db:
     name: "{{ sd_db_name }}"
     state: present
     encoding: utf8mb4
@@ -135,7 +107,7 @@
   no_log: true
 
 - name: Create the application account, scoped to this schema only
-  community.mysql.mysql_user:
+  ansible.mysql.mysql_user:
     name: "{{ sd_db_user }}"
     host: "{{ sd_db_client_pattern }}"
     password: "{{ sd_db_password }}"
@@ -166,7 +138,7 @@
 # Scoped to sd_db_user alone, so it cannot touch root, mysql.sys or anything a
 # different lab created.
 - name: Find superseded accounts for this application user
-  community.mysql.mysql_query:
+  ansible.mysql.mysql_query:
     query: "SELECT host FROM mysql.user WHERE user = %s AND host <> %s"
     positional_args:
       - "{{ sd_db_user }}"
@@ -191,7 +163,7 @@
   when: (sd_db_stale_accounts.query_result[0] | default([])) | length > 0
 
 - name: Remove the superseded accounts
-  community.mysql.mysql_user:
+  ansible.mysql.mysql_user:
     name: "{{ sd_db_user }}"
     host: "{{ item.host }}"
     state: absent

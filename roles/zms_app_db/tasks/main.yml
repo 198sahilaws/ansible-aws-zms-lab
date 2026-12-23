@@ -162,42 +162,14 @@
       or point that service at a different db_distro_group in vars/zms-app.yml.
   when: zms_mariadb_unit.rc != 0
 
-# community.mysql needs a Python MySQL client ON THE MANAGED HOST. The existing
-# *-mariadb playbooks install it, but this role must stand alone — the same
-# best-effort-then-pip pattern they use, for the same reason: the package is
-# named differently on every distro and is absent from some repos.
-- name: Check whether the Python MySQL client is importable
-  ansible.builtin.command: python3 -c "import pymysql"
-  register: zms_pymysql
-  changed_when: false
-  failed_when: false
-
-- name: Install a Python MySQL client from the distro repos (best effort)
-  ansible.builtin.package:
-    name: "{{ item }}"
-    state: present
-  loop:
-    - python3-PyMySQL
-    - python3-pymysql
-  failed_when: false
-  when: zms_pymysql.rc != 0
-
-- name: Re-check the Python MySQL client
-  ansible.builtin.command: python3 -c "import pymysql"
-  register: zms_pymysql2
-  changed_when: false
-  failed_when: false
-  when: zms_pymysql.rc != 0
-
-- name: Install PyMySQL from pip as a last resort
-  ansible.builtin.pip:
-    name: PyMySQL
-    state: present
-    extra_args: "--break-system-packages"
-  failed_when: false
-  when:
-    - zms_pymysql.rc != 0
-    - zms_pymysql2.rc | default(1) != 0
+# ansible.mysql needs PyMySQL in the interpreter Ansible runs modules with,
+# which is not always /usr/bin/python3 (RHEL 8 and SLES 15 run python3.11).
+# The old check here tested `python3`, passed on the wrong interpreter, and the
+# mysql_* tasks below then failed. See roles/pymysql_client (shared, as in the
+# Azure lab).
+- name: Make PyMySQL importable for the ansible.mysql modules
+  ansible.builtin.include_role:
+    name: pymysql_client
 
 - name: Install the ZMS MariaDB drop-in configuration
   ansible.builtin.template:
@@ -220,7 +192,7 @@
   ansible.builtin.meta: flush_handlers
 
 - name: Create the application schemas
-  community.mysql.mysql_db:
+  ansible.mysql.mysql_db:
     name: "{{ item.value.db_name }}"
     state: present
     encoding: utf8mb4
@@ -240,7 +212,7 @@
 # wrong host. In the shipped topology every database host owns exactly one
 # schema, so this loop runs once — the list exists for the custom maps.
 - name: Create the application account and grant it only its own schemas
-  community.mysql.mysql_user:
+  ansible.mysql.mysql_user:
     name: "{{ zms_app_db_user }}"
     host: "{{ item.pattern }}"
     password: "{{ zms_app_db_password }}"
@@ -269,7 +241,7 @@
 # Scoped to zms_app_db_user alone, so it cannot touch root, mysql.sys, the
 # Service Desk's sdapp, or anything another lab created on the same host.
 - name: List every existing account for this application user
-  community.mysql.mysql_query:
+  ansible.mysql.mysql_query:
     query: "SELECT host FROM mysql.user WHERE user = %s"
     positional_args:
       - "{{ zms_app_db_user }}"
@@ -298,7 +270,7 @@
   when: zms_db_stale_hosts | length > 0
 
 - name: Remove the superseded accounts
-  community.mysql.mysql_user:
+  ansible.mysql.mysql_user:
     name: "{{ zms_app_db_user }}"
     host: "{{ item }}"
     state: absent

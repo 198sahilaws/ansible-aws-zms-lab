@@ -7,10 +7,11 @@
 #   ansible-playbook playbooks/windows-domain-join.yml -e target=role_web
 #   ansible-playbook playbooks/windows-domain-join.yml -e domain_dns_server=10.0.0.10
 #
-# Join credentials come from the single consolidated secret (resolved in
-# group_vars/all.yml as ansible_credentials), keys domain_join_username /
+# Join credentials come from the single consolidated secret, resolved
+# field-scoped inline (see group_vars/all.yml), keys domain_join_username /
 # domain_join_password — an account with rights to add computers to the domain.
-# Set them via terraform.tfvars (var.domain_join_username / _password).
+# Leave both empty to use the Windows admin account (winrm_username), which the
+# forest root makes a Domain Admin; set both to use another account.
 
 - name: Join Windows hosts to the AD domain
   hosts: "{{ target | default('os_windows') }}"
@@ -31,8 +32,41 @@
     ou_path: ""
     # Domain-join account from the single consolidated secret, resolved
     # field-scoped inline (see group_vars/all.yml note).
-    domain_admin_user: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).domain_join_username }}"
-    domain_admin_password: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).domain_join_password }}"
+    # Domain-join account. EMPTY domain_join_username (the default) means the
+    # Windows admin account, as <NetBIOS>\<winrm_username>, with its own
+    # password: the forest root carried that account into the domain and
+    # windows-adds.yml made it a Domain Admin, so nothing has to be kept in
+    # step. See tasks/domain-join-credentials.yml for the check that runs when
+    # the account is named explicitly. Same rule as the Azure lab.
+    domain_join_user_secret: >-
+      {{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).domain_join_username | default('', true) }}
+    domain_join_password_secret: >-
+      {{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).domain_join_password | default('', true) }}
+    domain_admin_account: >-
+      {{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).winrm_username | default('', true) }}
+    domain_admin_account_password: >-
+      {{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).winrm_password | default('', true) }}
+    # Always NetBIOS\user, never user@domain: over WinRM (NTLM network logon)
+    # Add-Computer fails with a UPN as "A specified logon session does not
+    # exist" (Win32 1312) -- seen in the Azure lab for the RODC join, where
+    # NETBIOS\zmsadmin joined and promoted at once. A domain_join_username
+    # given as user@<this forest> is rewritten the same way, and so is a bare
+    # name ("zmsadmin"): with no domain, Add-Computer authenticates it as the
+    # LOCAL account and fails with "Unable to update the password. The value
+    # provided as the current password is incorrect" (Win32 1323). Only
+    # DOMAIN\user and a UPN from another domain are passed through as is.
+    domain_admin_user: >-
+      {{ (ad_domain_netbios ~ ad_backslash ~ (domain_join_user_secret | regex_replace('@.*$', '')))
+           if (domain_join_user_secret | lower).endswith('@' ~ (ad_domain_name | lower))
+         else (ad_domain_netbios ~ ad_backslash ~ domain_join_user_secret)
+           if (domain_join_user_secret | length > 0
+               and ad_backslash not in domain_join_user_secret
+               and '@' not in domain_join_user_secret)
+         else domain_join_user_secret if domain_join_user_secret | length > 0
+         else ((ad_domain_netbios ~ ad_backslash ~ domain_admin_account) if domain_admin_account | length > 0 else '') }}
+    domain_admin_password: >-
+      {{ domain_join_password_secret if domain_join_user_secret | length > 0
+         else domain_admin_account_password }}
   tasks:
     - name: Skip hosts that could not be reached (no facts gathered = unreachable)
       ansible.builtin.meta: end_host
@@ -44,9 +78,14 @@
           - domain_admin_user | length > 0
           - domain_admin_password | length > 0
         fail_msg: >-
-          domain_join_username / domain_join_password are empty. Set
-          var.domain_join_username and var.domain_join_password in terraform.tfvars.
+          No domain-join credentials. domain_join_username is set but
+          domain_join_password is empty, or the secret has no winrm_username /
+          winrm_password to fall back to. Leave both domain_join_* empty to use
+          the Windows admin account, or set both in secrets.auto.tfvars.
       no_log: true
+
+    - name: Check the domain-join credentials against the admin account
+      ansible.builtin.include_tasks: tasks/domain-join-credentials.yml
 
     # Every flavour of domain controller is PROMOTED by its own playbook
     # (windows-adds / windows-adc / windows-rodc), each of which performs its own

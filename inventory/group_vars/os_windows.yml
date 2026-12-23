@@ -25,7 +25,7 @@ ansible_password: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, regi
 
 # The AD forest the windows-adds, -adc, -rodc and -domain-join plays build or
 # join. Terraform publishes it as the EC2 tags ADDomain / ADNetBIOS where the
-# deployment sets publish_ad_domain (deployments/adds and deployments/custom,
+# deployment sets publish_ad_domain (examples/adds and examples/custom,
 # from their ad_domain_name variable, default alcor.co.in). Without the tags
 # (an instance built outside these deployments) the plays fall back to the
 # lab's original forest, alcor.co.in / ALCOR. Same variables, same rule as the
@@ -35,8 +35,9 @@ ansible_password: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, regi
 # play-level `ad_domain_name: alcor.co.in` would always win over the tag.
 # Override for a single run with -e ad_domain_name=... (extra vars win).
 #
-# The tag dict is read from ec2_tags (amazon.aws >= 11.2) and falls back to the
-# older `tags` host variable, which the aws_ec2 plugin is deprecating.
+# The tag dict is read from ec2_tags (amazon.aws >= 11.2, pinned in
+# requirements.yml; inventory/aws_ec2.yml builds its groups from it too), with
+# the deprecated `tags` host variable as a fallback for an older collection.
 #
 # NetBIOS: the ADNetBIOS tag, else the first DNS label upper-cased and cut to
 # 15 characters with any trailing hyphen dropped -- the same rule Terraform
@@ -49,3 +50,14 @@ ad_domain_netbios: >-
   {{ (hostvars[inventory_hostname]['ec2_tags']
       | default(hostvars[inventory_hostname]['tags'] | default({}, true), true))['ADNetBIOS']
      | default(ad_domain_name.split('.')[0][:15] | upper | regex_replace('-+$', ''), true) }}
+
+# DNS forwarders that every domain controller sets after promotion
+# (playbooks/tasks/aws-dns-forwarder.yml). 169.254.169.253 is the Route 53
+# Resolver (Nitro instances). Empty list = root hints only. The Azure lab sets
+# 168.63.129.16, its platform resolver, here.
+ad_dns_forwarders:
+  - 169.254.169.253
+
+# A literal backslash for building NETBIOS\user in templates (a bare "\\"
+# inside a Jinja expression in YAML is easy to get wrong). Same as the Azure lab.
+ad_backslash: "\\"

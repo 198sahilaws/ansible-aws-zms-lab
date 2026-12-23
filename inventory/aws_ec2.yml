@@ -33,20 +33,27 @@ compose:
   ansible_host: private_ip_address
 # Build groups from tags: creates groups like 'os_linux', 'distro_amazon',
 # 'role_web', 'env_prod'.
+#
+# ec2_tags, not tags. amazon.aws deprecated the `tags` host variable (it clashes
+# with an Ansible reserved name) and will remove it "in a release after
+# 2026-12-01"; a collection without it would leave every group below EMPTY.
+# ec2_tags exists from amazon.aws 11.2.0, which is why requirements.yml pins
+# 11.4.0. The tag KEYS are the shared contract with the Azure lab, which builds
+# the same groups from azure_rm's `tags`.
 keyed_groups:
-  - key: tags.OS
+  - key: ec2_tags.OS
     prefix: os
     separator: "_"
   # Distro (amazon/ubuntu) drives the Linux SSH login user via group_vars/
   # distro_*.yml — Amazon Linux logs in as ec2-user, Ubuntu as ubuntu.
-  - key: tags.Distro
+  - key: ec2_tags.Distro
     prefix: distro
     separator: "_"
   # OS major version, currently set only by the RHEL module (8/9/10) -> osver_8,
   # osver_9, osver_10. Lets a single release be targeted without splitting the
   # distro group:  --limit 'role_web:&osver_8'
   # Hosts without the tag simply do not join any osver_* group.
-  - key: tags.OSVersion
+  - key: ec2_tags.OSVersion
     prefix: osver
     separator: "_"
   # These two carry an explicit separator purely for consistency with their
@@ -55,10 +62,10 @@ keyed_groups:
   # being the only two entries without the line made it look like a deliberate
   # exception, and the obvious "fix" for a reader who assumes no separator
   # means no separator is to rename every role_* group in the repo.
-  - key: tags.Role
+  - key: ec2_tags.Role
     prefix: role
     separator: "_"
-  - key: tags.Environment
+  - key: ec2_tags.Environment
     prefix: env
     separator: "_"
   # APPLICATION ENVIRONMENT RING -> appenv_prod, appenv_uat, appenv_dev.
@@ -67,13 +74,13 @@ keyed_groups:
   # is the ESTATE's identity — it is the tag this inventory FILTERS on, so every
   # host the control node can see already shares one value and env_* is a group
   # of everything. `AppEnv` is the application ring WITHIN an estate, set only by
-  # deployments/multi-environment-ring-fencing. Reusing `Environment` for the
+  # examples/multi-environment-ring-fencing. Reusing `Environment` for the
   # rings would have made the filter above match nothing at all.
   #
   # Hosts without the tag (every other deployment) simply join no appenv_* group,
   # so this entry is inert everywhere else. Where it does apply:
   #     --limit 'role_web:&appenv_prod'     one ring's web tier
   #     --limit 'appenv_dev'                one whole ring
-  - key: tags.AppEnv
+  - key: ec2_tags.AppEnv
     prefix: appenv
     separator: "_"

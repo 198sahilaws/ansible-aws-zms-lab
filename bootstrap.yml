@@ -39,6 +39,20 @@
         group: "{{ ansible_service_user }}"
         mode: "0755"
 
+    # The key comes BEFORE the galaxy install. It needs only amazon.aws, which
+    # cloud-init installed before this unit was ever enabled. Written after the
+    # galaxy step, a galaxy outage (rate limit, timeout) failed the play first,
+    # the key was never written, and the first estate converge found every host
+    # UNREACHABLE. Now a galaxy failure only delays a collection update.
+    - name: Write the Ansible SSH private key from the consolidated secret
+      ansible.builtin.copy:
+        content: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).ssh_private_key }}"
+        dest: "{{ ansible_ssh_private_key_file }}"
+        owner: "{{ ansible_service_user }}"
+        group: "{{ ansible_service_user }}"
+        mode: "0600"
+      no_log: true
+
     - name: Install required collections
       # Use the ansible-galaxy CLI directly so this does not depend on
       # community.general already being installed — that is one of the very
@@ -49,15 +63,6 @@
       register: galaxy_install
       changed_when: "'Installing' in galaxy_install.stdout or 'Downloading' in galaxy_install.stdout"
       become: false
-
-    - name: Write the Ansible SSH private key from the consolidated secret
-      ansible.builtin.copy:
-        content: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).ssh_private_key }}"
-        dest: "{{ ansible_ssh_private_key_file }}"
-        owner: "{{ ansible_service_user }}"
-        group: "{{ ansible_service_user }}"
-        mode: "0600"
-      no_log: true
 
     - name: Confirm the dynamic inventory resolves
       ansible.builtin.command: ansible-inventory -i inventory/aws_ec2.yml --graph

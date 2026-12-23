@@ -37,8 +37,41 @@
     # Override with -e domain_dns_server=<ip> if the DC is outside this inventory.
     domain_dns_server: "{{ (groups['role_dc'] | default([]) | first) | default('', true) }}"
     # Credentials from the consolidated secret, resolved field-scoped and inline.
-    domain_admin_user: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).domain_join_username }}"
-    domain_admin_password: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).domain_join_password }}"
+    # Domain-join account. EMPTY domain_join_username (the default) means the
+    # Windows admin account, as <NetBIOS>\<winrm_username>, with its own
+    # password: the forest root carried that account into the domain and
+    # windows-adds.yml made it a Domain Admin, so nothing has to be kept in
+    # step. See tasks/domain-join-credentials.yml for the check that runs when
+    # the account is named explicitly. Same rule as the Azure lab.
+    domain_join_user_secret: >-
+      {{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).domain_join_username | default('', true) }}
+    domain_join_password_secret: >-
+      {{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).domain_join_password | default('', true) }}
+    domain_admin_account: >-
+      {{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).winrm_username | default('', true) }}
+    domain_admin_account_password: >-
+      {{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).winrm_password | default('', true) }}
+    # Always NetBIOS\user, never user@domain: over WinRM (NTLM network logon)
+    # Add-Computer fails with a UPN as "A specified logon session does not
+    # exist" (Win32 1312) -- seen in the Azure lab for the RODC join, where
+    # NETBIOS\zmsadmin joined and promoted at once. A domain_join_username
+    # given as user@<this forest> is rewritten the same way, and so is a bare
+    # name ("zmsadmin"): with no domain, Add-Computer authenticates it as the
+    # LOCAL account and fails with "Unable to update the password. The value
+    # provided as the current password is incorrect" (Win32 1323). Only
+    # DOMAIN\user and a UPN from another domain are passed through as is.
+    domain_admin_user: >-
+      {{ (ad_domain_netbios ~ ad_backslash ~ (domain_join_user_secret | regex_replace('@.*$', '')))
+           if (domain_join_user_secret | lower).endswith('@' ~ (ad_domain_name | lower))
+         else (ad_domain_netbios ~ ad_backslash ~ domain_join_user_secret)
+           if (domain_join_user_secret | length > 0
+               and ad_backslash not in domain_join_user_secret
+               and '@' not in domain_join_user_secret)
+         else domain_join_user_secret if domain_join_user_secret | length > 0
+         else ((ad_domain_netbios ~ ad_backslash ~ domain_admin_account) if domain_admin_account | length > 0 else '') }}
+    domain_admin_password: >-
+      {{ domain_join_password_secret if domain_join_user_secret | length > 0
+         else domain_admin_account_password }}
     dsrm_password: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).dsrm_password }}"
   tasks:
     - name: Skip hosts that could not be reached (no facts gathered = unreachable)
@@ -52,10 +85,13 @@
           - domain_admin_password | length > 0
           - dsrm_password | length > 0
         fail_msg: >-
-          domain_join_username / domain_join_password / dsrm_password must be set
-          in terraform.tfvars (written to the consolidated secret) before promoting
-          an additional domain controller.
+          dsrm_password must be set in secrets.auto.tfvars before promoting
+          an additional domain controller, and domain-join credentials must resolve: leave both
+          domain_join_* empty to use the Windows admin account, or set both.
       no_log: true
+
+    - name: Check the domain-join credentials against the admin account
+      ansible.builtin.include_tasks: tasks/domain-join-credentials.yml
 
     - name: Fail early if no forest-root domain controller was discovered
       ansible.builtin.assert:
@@ -131,3 +167,6 @@
       # Credentials are redacted by default. To SEE the real DCPromo error when
       # debugging, re-run with:  -e adc_no_log=false
       no_log: "{{ adc_no_log | default(true) | bool }}"
+
+    - name: Forward non-AD DNS queries to the Route 53 Resolver
+      ansible.builtin.include_tasks: tasks/aws-dns-forwarder.yml

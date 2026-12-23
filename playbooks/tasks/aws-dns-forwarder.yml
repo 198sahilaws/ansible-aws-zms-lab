@@ -1,0 +1,47 @@
+---
+# Point a domain controller's DNS server at the Route 53 Resolver for
+# everything outside the AD zones. Included by windows-adds.yml,
+# windows-adc.yml and windows-rodc.yml after promotion. Same task as the Azure
+# lab's azure-dns-forwarder.yml, with the AWS resolver.
+#
+# Why: once windows-domain-join.yml points a member at the DC, the DC is that
+# member's only resolver, so every non-AD name (Chocolatey's feed, Windows
+# Update, the AWS service endpoints, the Route 53 private hosted zone) is
+# resolved by the DC. With no forwarder the DC uses root hints through the NAT
+# Gateway, which works for public names but can never answer for a Route 53
+# PRIVATE zone: only the VPC resolver can. Forwarders are per-server settings,
+# not replicated, so every DC that runs DNS sets them itself.
+#
+# 169.254.169.253 is the Route 53 Resolver's link-local address, reachable from
+# Nitro-based instances (every current type, t3/m5 and later). For an older
+# Xen type use the VPC base address + 2 instead (e.g. 10.192.0.2), via
+#   ad_dns_forwarders in group_vars/os_windows.yml or -e.
+#
+# Note for examples/adds: its private zone is named like the forest
+# (alcor.co.in). The DCs are authoritative for that name themselves, so they
+# answer from AD for it and never forward; names in that Route 53 zone stay
+# invisible to domain members either way.
+#
+# Set ad_dns_forwarders: [] to use root hints only.
+- name: Set the DNS server forwarders to the Route 53 Resolver
+  ansible.windows.win_powershell:
+    parameters:
+      Forwarders: "{{ ad_dns_forwarders }}"
+    script: |
+      param([string[]]$Forwarders)
+      $ErrorActionPreference = 'Stop'
+      $current = @((Get-DnsServerForwarder).IPAddress | ForEach-Object { $_.IPAddressToString })
+      $have = ($current | Sort-Object) -join ','
+      $want = ($Forwarders | Sort-Object) -join ','
+      if ($have -ne $want) {
+          Set-DnsServerForwarder -IPAddress $Forwarders
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+  register: dns_forwarder
+  # The DNS Server service can still be starting after the promotion reboot.
+  until: dns_forwarder is succeeded
+  retries: 10
+  delay: 15
+  when: ad_dns_forwarders | default([]) | length > 0

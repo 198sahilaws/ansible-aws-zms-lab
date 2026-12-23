@@ -23,11 +23,6 @@
     mysql_root_password: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).mysql_root_password | default('', true) }}"
     # MariaDB server package (AL2023 core repos — no external vendor repo needed).
     mariadb_server_package: mariadb105-server
-    # Candidate RPM names for the Python MySQL client, tried in order. Absent
-    # names are tolerated; a pip fallback covers the case where none exist.
-    mysql_python_packages:
-      - python3-PyMySQL
-      - python3-pymysql
   tasks:
     - name: Skip non-RedHat-family hosts
       ansible.builtin.meta: end_host
@@ -40,46 +35,12 @@
         # AL2023 ships curl-minimal, which can conflict during dependency pulls.
         allowerasing: true
 
-    # The Python MySQL client that community.mysql needs is packaged under
-    # different names across RHEL-family releases, and is NOT present in the
-    # AL2023 repos as 'python3-PyMySQL' ("No package ... available", which failed
-    # the whole task and left MariaDB installed but unstarted). Try the known RPM
-    # names best-effort, verify the module actually imports, and fall back to pip.
-    - name: Install a Python MySQL client from the distro repos (best effort)
-      ansible.builtin.dnf:
-        name: "{{ item }}"
-        state: present
-      loop: "{{ mysql_python_packages }}"
-      # ignore_errors, not failed_when: false — and no register. The result of
-      # this task was captured as mysql_py_rpm and then read by nothing: the
-      # authoritative answer is the import probe immediately below, which is
-      # the whole point of the best-effort pattern. A register nobody consumes
-      # reads like a missing condition and invites someone to add one.
-      #
-      # On the error handling: failed_when: false does not merely tolerate a
-      # failure, it REWRITES result.failed to False — per item on a loop — so
-      # the run output stops naming which package names were unavailable.
-      # ignore_errors leaves the failure visible and still lets the play
-      # continue, which is what "best effort" is supposed to mean here.
-      ignore_errors: true
-
-    - name: Check whether the Python MySQL client is importable
-      ansible.builtin.command: python3 -c "import pymysql"
-      register: mysql_py_import
-      changed_when: false
-      failed_when: false
-
-    - name: Ensure pip is available (only when no distro package provided the client)
-      ansible.builtin.dnf:
-        name: python3-pip
-        state: present
-      when: mysql_py_import.rc != 0
-
-    - name: Install PyMySQL from pip (fallback when no distro package exists)
-      ansible.builtin.pip:
-        name: PyMySQL
-        state: present
-      when: mysql_py_import.rc != 0
+    # PyMySQL for the interpreter Ansible actually uses here. AL2023's python3
+    # is 3.9 and is also Ansible's, but the shared role checks the interpreter
+    # Ansible really runs, as on RHEL 8 and SLES 15. See roles/pymysql_client.
+    - name: Make PyMySQL importable for the ansible.mysql modules
+      ansible.builtin.include_role:
+        name: pymysql_client
 
     - name: Ensure mariadb is started and enabled at boot
       ansible.builtin.service:
@@ -88,7 +49,7 @@
         enabled: true
 
     - name: Set the MariaDB root password (switch root from unix_socket to password auth)
-      community.mysql.mysql_user:
+      ansible.mysql.mysql_user:
         name: root
         host: localhost
         password: "{{ mysql_root_password }}"

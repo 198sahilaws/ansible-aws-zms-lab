@@ -48,7 +48,7 @@
       No host is in both {{ sd_db_group }} and {{ sd_db_distro_group }}
       {{ ('within ' ~ sd_ring_group) if sd_ring_group | default('', true) | length > 0 else '' }},
       so the service desk has nowhere to store data. Deploy an Ubuntu host with
-      Role=db (deployments/web-app does this), or repoint sd_db_group /
+      Role=db (examples/web-app does this), or repoint sd_db_group /
       sd_db_distro_group in vars/servicedesk.yml. In a ring-fenced estate this
       also fires when the ring itself has no db host — every ring gets a full
       copy of the stack, so a missing one is a Terraform problem, not an

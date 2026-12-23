@@ -23,7 +23,7 @@
       No host is in both {{ sd_app_group }} and {{ sd_app_distro_group }}
       {{ ('within ' ~ sd_ring_group) if sd_ring_group | default('', true) | length > 0 else '' }},
       so there is nothing for the client to send traffic to. Deploy an Ubuntu
-      host with Role=web (deployments/web-app does this), or repoint
+      host with Role=web (examples/web-app does this), or repoint
       sd_app_group / sd_app_distro_group in vars/servicedesk.yml.
   when: sd_app_host | length == 0
 

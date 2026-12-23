@@ -2,50 +2,57 @@
 # Collections required on the control node.
 # Install with: ansible-galaxy collection install -r requirements.yml
 #
-# Versions are capped below the next major to prevent surprise breaking changes
-# on reconverge. To fully freeze for reproducible builds, run
-#   ansible-galaxy collection list
-# and replace the ranges with the exact versions you validated.
+# EXACT VERSIONS (==), as in the Azure lab. Where a collection is shared with
+# zms-azure-ansible-lab the version is the one validated there; amazon.aws is
+# AWS-only (see its comment). bootstrap.yml still runs
+# `ansible-galaxy collection install --upgrade` every 30 minutes, but against an
+# exact pin --upgrade can no longer move anything: it only applies a pin you
+# have just changed here. To move a collection, change its line, commit, and
+# let the next bootstrap run install it.
 #
 # THE CONTROL NODE HAS TWO COLLECTION TREES. Know which one wins.
 #
 # The `ansible` PPA package installs the whole community bundle into
 #   /usr/lib/python3/dist-packages/ansible_collections
-# and ships versions NEWER than several caps here — observed on a live node:
-# amazon.aws 11.4.0 (cap <11), community.mysql 5.0.2 (cap <4),
-# community.general 13.4.0 (cap <12). ansible.cfg sets
+# ansible.cfg sets
 #   collections_path = collections
-# so at RUNTIME /opt/control-repo/collections is searched first and the pinned
-# versions win. That is the intended behaviour and it is what actually happens.
+# so at RUNTIME /opt/control-repo/collections is searched first and wins.
 #
-# The trap is that `ansible-galaxy install` resolves "already installed" against
-# a WIDER set of paths than runtime searches. Anything the PPA already ships at
-# a satisfying version is skipped rather than placed in the repo tree — on that
-# same node ansible.posix 2.2.2, ansible.windows 3.8.0, microsoft.ad 1.12.1 and
-# chocolatey.chocolatey 1.6.0 were all "already installed, skipping" and exist
-# ONLY in the PPA tree. They load today because ansible-core falls back to the
-# dist-packages tree. But the day the PPA moves one of them past its cap here,
-# galaxy will still skip it and runtime will still load it, and the cap will
-# have quietly stopped meaning anything.
+# `ansible-galaxy install` resolves "already installed" against a WIDER set of
+# paths than runtime searches, and skips anything the PPA already ships at a
+# satisfying version. With version RANGES that let the PPA copy stand in for
+# the pin (ansible.posix, ansible.windows, microsoft.ad and chocolatey were all
+# "already installed, skipping" on a live node), so a range quietly stopped
+# meaning anything the day the PPA moved past it. With EXACT pins the PPA copy
+# satisfies the requirement only when it is that same version, so what runs is
+# always the version written here, wherever it was installed from.
 #
-# So: if you raise or lower a cap, verify it took effect on the node rather than
-# assuming, with
+# Verify on the node rather than assuming, with
 #   cd /opt/control-repo && ansible-galaxy collection list <name>
 # and check which directory heading the version is printed under.
 collections:
-  - name: amazon.aws            # aws_ec2 inventory + aws_secret lookup
-    version: ">=6.0.0,<11.0.0"
+  # aws_ec2 inventory + secretsmanager lookup (aws_secret). 11.4.0 because:
+  #   - inventory/aws_ec2.yml builds its groups from the `ec2_tags` host
+  #     variable, which exists from 11.2.0; `tags` is deprecated and due for
+  #     removal in a release after 2026-12-01.
+  #   - it is the version the PPA bundle already shipped on a live control node.
+  #   - 12.x requires boto3/botocore >= 1.38; 11.x asks for >= 1.35 and only
+  #     WARNS on an older one (Ubuntu's python3-boto3 is older), it does not fail.
+  - name: amazon.aws
+    version: "==11.4.0"
   - name: ansible.windows       # win_* core modules
-    version: ">=2.0.0,<4.0.0"
+    version: "==3.9.2"
   - name: microsoft.ad          # AD DS forest/domain promotion (windows-adds)
-    version: ">=1.0.0,<2.0.0"
+    version: "==1.12.1"
   - name: community.windows     # extended Windows modules
-    version: ">=2.0.0,<4.0.0"
+    version: "==3.3.0"
   - name: chocolatey.chocolatey
-    version: ">=1.4.0,<2.0.0"
+    version: "==1.6.0"
   - name: community.general
-    version: ">=7.0.0,<12.0.0"
-  - name: community.mysql      # MySQL modules (ubuntu-mysql)
-    version: ">=3.0.0,<4.0.0"
-  - name: ansible.posix        # profile_tasks callback (task timing in output)
-    version: ">=1.5.0,<3.0.0"
+    version: "==11.4.10"
+  # MySQL/MariaDB modules. community.mysql was renamed ansible.mysql; the old
+  # names are redirects that print a deprecation warning on every use.
+  - name: ansible.mysql
+    version: "==5.2.1"
+  - name: ansible.posix         # profile_tasks callback (task timing in output)
+    version: "==2.2.2"

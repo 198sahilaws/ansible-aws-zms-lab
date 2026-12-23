@@ -79,6 +79,17 @@ No static secrets in Git.
 
 ## Running pushes
 
+Run these on the control node **inside the estate shell**, which loads the
+root-only `/etc/ansible/estate.env` and drops to `ubuntu` in `/opt/control-repo`
+(the same environment the systemd units get). A plain shell as `ubuntu` has no
+`ANSIBLE_ESTATE`, so the inventory widens to every Terraform-managed instance in
+the region:
+
+```bash
+sudo /opt/control-repo/scripts/estate-shell.sh            # interactive
+sudo /opt/control-repo/scripts/estate-shell.sh ansible-inventory --graph
+```
+
 ```bash
 # Dry run (report drift, change nothing)
 ansible-playbook site.yml --check --diff
@@ -231,7 +242,7 @@ Two Python applications ride on top of the role playbooks above. They exist to
 put real, continuously changing east-west traffic on the estate rather than
 leaving the service ports idle.
 
-### Service Desk — three tiers, `deployments/web-app`
+### Service Desk — three tiers, `examples/web-app`
 
 Flask + gunicorn, split across three hosts. Full detail in
 [`docs/Service-Desk-Lab.md`](docs/Service-Desk-Lab.md); triage in
@@ -256,7 +267,7 @@ hosts and `SD_TIER` in the environment file decides which Flask app `wsgi.py`
 imports — the same pattern as `roles/zms_microservice`.
 
 `role_middleware` comes from the EC2 tag `Role=middleware`, set by
-`ubuntu_server_roles` in the Terraform repo's `deployments/web-app`. The group
+`ubuntu_server_roles` in the Terraform repo's `examples/web-app`. The group
 name is derived verbatim, so `Role=Middleware` matches nothing.
 
 ### ZMS microservices — `zms-app-*.yml`

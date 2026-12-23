@@ -22,7 +22,7 @@
 # INTERSECT WITH os_linux, per the rule at orchestrate.yml:23-26 — a bare
 # `role_*` pattern catches every host carrying that Role tag regardless of OS,
 # and this play connects over SSH and drives zypper/dnf/apt. A Windows host
-# tagged Role=db (deployments/custom permits it) would be dragged in and fail
+# tagged Role=db (examples/custom permits it) would be dragged in and fail
 # the play at fact-gathering.
 #
 # Why os_linux and not a distro group: unlike the Service Desk, the ZMS

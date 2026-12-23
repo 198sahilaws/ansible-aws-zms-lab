@@ -1,7 +1,7 @@
 ---
 # Promote a Windows Server to the FIRST domain controller of a NEW forest.
 # Root domain: ad_domain_name from inventory/group_vars/os_windows.yml -- the
-# ADDomain tag Terraform sets (deployments/adds, deployments/custom), else
+# ADDomain tag Terraform sets (examples/adds, examples/custom), else
 # alcor.co.in.
 #
 #   ansible-playbook playbooks/windows-adds.yml
@@ -58,7 +58,7 @@
         that:
           - dsrm_password | length > 0
         fail_msg: >-
-          dsrm_password is empty. Set var.dsrm_password in terraform.tfvars so it
+          dsrm_password is empty. Set var.dsrm_password in secrets.auto.tfvars so it
           is written to the consolidated secret before promoting the forest.
       no_log: true
 
@@ -91,6 +91,9 @@
       until: adws is succeeded
       retries: 30
       delay: 20
+
+    - name: Forward non-AD DNS queries to the Route 53 Resolver
+      ansible.builtin.include_tasks: tasks/aws-dns-forwarder.yml
 
     # WHY THIS EXISTS
     # Promoting the FIRST DC of a new forest migrates the server's local SAM

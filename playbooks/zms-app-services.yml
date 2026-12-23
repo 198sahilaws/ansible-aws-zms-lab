@@ -16,7 +16,7 @@
 # message naming the database host it could not reach.
 #
 # ESTATES THAT DO NOT RUN THIS LAB. The topology above spans four distros, so a
-# single-distro estate (deployments/web-app builds Ubuntu only) has no host for
+# single-distro estate (examples/web-app builds Ubuntu only) has no host for
 # most of the map. That is a deployment choice, not a misconfiguration, so the
 # play now ENDS THE HOST when the mapped database distro is absent from the
 # estate entirely. The hard failure in roles/zms_microservice is kept for the
@@ -82,7 +82,7 @@
           microservices lab maps its database to '{{ zms_assignment.value.db_distro_group }}'
           and this estate contains no host in that group. The lab spans four
           distros (see vars/zms-app.yml); a single-distro deployment such as
-          deployments/web-app cannot run it. Nothing is wrong with this host.
+          examples/web-app cannot run it. Nothing is wrong with this host.
           To run the lab, deploy an estate with Amazon Linux, SLES and RHEL
           hosts, or re-point db_distro_group in vars/zms-app.yml.
       when: zms_db_distro_absent | bool

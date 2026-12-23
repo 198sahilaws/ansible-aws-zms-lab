@@ -45,7 +45,7 @@
           - sd_db_password | length > 0
         fail_msg: >-
           No database password available. Set var.servicedesk_db_password (or at
-          minimum var.mysql_root_password) in terraform.tfvars and re-apply so it
+          minimum var.mysql_root_password) in secrets.auto.tfvars and re-apply so it
           reaches the consolidated secret.
       no_log: true
 
@@ -58,7 +58,7 @@
           WARNING: servicedesk_db_password is empty in the consolidated secret, so
           /etc/servicedesk/servicedesk.env on {{ inventory_hostname }} will hold the
           MySQL ROOT password rather than a dedicated application password. Set
-          var.servicedesk_db_password in terraform.tfvars, re-apply, and re-run
+          var.servicedesk_db_password in secrets.auto.tfvars, re-apply, and re-run
           servicedesk-db.yml before this play.
       when: sd_db_password_is_root | bool
   roles:
