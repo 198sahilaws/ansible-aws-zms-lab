@@ -31,6 +31,11 @@ TS="$(date -u +%Y%m%d-%H%M%SZ)"
 HOST="$(hostname -s 2>/dev/null || hostname)"
 OUT_DIR="/tmp/ansible-debug-${HOST}-${TS}"
 REPORT="${OUT_DIR}/report.txt"
+# Private from the start. Run with sudo, this copies root-only logs and
+# journals into /tmp; with the default umask (022) the folder and tarball were
+# world-readable to every account on the node. The bundle is handed back to
+# the invoking user at the end (see the chown below), so scp still works.
+umask 077
 mkdir -p "$OUT_DIR"
 
 # System Ansible (installed via apt); include /usr/local/bin just in case.
@@ -123,6 +128,11 @@ section "CLOUD-INIT"
 run "cloud-init status --long" cloud-init status --long
 copy /var/log/cloud-init-output.log cloud-init-output.log
 copy /var/log/cloud-init.log cloud-init.log
+# Everything the control node's first-boot bootstrap does (apt, the Ansible
+# PPA, pip, git clone, Galaxy) logs here, not to cloud-init-output.log: the
+# script runs from a retry timer, not from cloud-init itself.
+copy /var/log/zms-control-bootstrap.log zms-control-bootstrap.log
+run "bootstrap retry timer" systemctl status zms-control-bootstrap.timer --no-pager
 
 # 3) Ansible + Python environment
 section "ANSIBLE / PYTHON ENVIRONMENT"
@@ -134,11 +144,13 @@ runsh "installed collections" "ansible-galaxy collection list 2>&1"
 # botocore; the Windows (WinRM) path needs pywinrm.
 printf '\n$ python import check (boto3 / winrm)\n' >>"$REPORT"
 timeout 30 python3 - >>"$REPORT" 2>&1 <<'PY' || printf '[python not available]\n' >>"$REPORT"
+# Versions and paths matter here: cloud-init pip-installs a pinned boto3 into
+# /usr/local beside the apt copy, and amazon.aws warns below 1.35.0.
 mods = ['boto3', 'botocore', 'winrm']
 for m in mods:
     try:
-        __import__(m)
-        print('ok  ', m)
+        mod = __import__(m)
+        print('ok  ', m, getattr(mod, '__version__', '?'), getattr(mod, '__file__', ''))
     except Exception as e:
         print('FAIL', m, '->', repr(e))
 PY
@@ -247,6 +259,11 @@ find "$OUT_DIR" -type f -print0 2>/dev/null | xargs -0 -r sed -i -E \
 
 TARBALL="/tmp/ansible-debug-${HOST}-${TS}.tar"
 tar -cf "$TARBALL" -C "$(dirname "$OUT_DIR")" "$(basename "$OUT_DIR")" 2>/dev/null
+# Under sudo, hand the private (0700/0600) bundle to the user who asked for it,
+# so they can copy it off without sudo. Nobody else can read it.
+if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER}" != root ]; then
+  chown -R "${SUDO_USER}:" "$OUT_DIR" "$TARBALL" 2>/dev/null || true
+fi
 
 echo
 echo "Ansible debug bundle written:"

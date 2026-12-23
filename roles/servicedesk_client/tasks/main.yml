@@ -80,22 +80,62 @@
     enabled: false
   when: not (sd_traffic_enabled | bool)
 
-- name: Run one burst now so the first converge produces traffic immediately
-  ansible.builtin.command:
-    cmd: "/usr/bin/python3 {{ sd_traffic_dir }}/sd-traffic.py --once"
-  environment:
-    SD_BASE_URL: "http://{{ sd_app_host }}:{{ sd_app_port }}"
-  register: sd_traffic_run
+# The first burst runs THROUGH THE UNIT, not as a bare script. Run as root, the
+# script succeeded on hosts where the unit itself could never start (until
+# 2026-12 a hard-coded Group=nogroup failed with 216/GROUP on RHEL and Amazon
+# Linux), so the converge reported a healthy generator that the timer could
+# never run. `systemctl start` on a Type=oneshot unit waits for it to finish.
+- name: Run one burst now, through the unit the timer uses # noqa: command-instead-of-module
+  # Not ansible.builtin.systemd: it fails on ANY non-zero exit, including the
+  # expected "app not up yet" case, and cannot tell that from a broken unit.
+  ansible.builtin.command: systemctl start sd-traffic.service
+  register: sd_traffic_start
   changed_when: false
-  # The app may still be starting, or the web host may be down. Neither should
-  # fail the converge — the timer will pick it up on the next tick.
   failed_when: false
   when: sd_traffic_enabled | bool
 
+- name: Read how the burst ended
+  ansible.builtin.systemd_service:
+    name: sd-traffic.service
+  register: sd_traffic_unit_state
+  when: sd_traffic_start is not skipped
+
+- name: Fail when systemd could not run the unit at all
+  # Exit statuses from 200 up are systemd's own: the process never reached the
+  # script (216/GROUP, 217/USER, 203/EXEC, 226/NAMESPACE ...). That is a broken
+  # unit, and the timer would fail the same way every tick, so stop here.
+  # sd-traffic.py itself exits 0 or 1 only.
+  ansible.builtin.fail:
+    msg: >-
+      sd-traffic.service could not start the generator on {{ inventory_hostname }}:
+      Result={{ sd_traffic_unit_state.status.Result }},
+      status {{ sd_traffic_unit_state.status.ExecMainStatus }} (systemd exit
+      codes 200 and above are setup failures, e.g. 216 = GROUP, 217 = USER).
+      See `journalctl -u sd-traffic.service -n 20` on the host.
+  when:
+    - sd_traffic_start is not skipped
+    - (sd_traffic_unit_state.status.ExecMainStatus | default(0) | int) >= 200
+
+- name: Collect this burst's output from the journal # noqa: command-instead-of-module
+  ansible.builtin.command: >-
+    journalctl --no-pager -o cat -u sd-traffic.service
+    _SYSTEMD_INVOCATION_ID={{ sd_traffic_unit_state.status.InvocationID }}
+  register: sd_traffic_run
+  changed_when: false
+  failed_when: false
+  when:
+    - sd_traffic_start is not skipped
+    - sd_traffic_unit_state.status.InvocationID | default('') | length > 0
+
 - name: Report the generator result
+  # A non-zero burst that is NOT a systemd failure means the script ran but
+  # could not reach the app (still starting, or the web host is down). That
+  # does not fail the converge: the timer picks it up on the next tick.
   ansible.builtin.debug:
     msg: >-
       {{ inventory_hostname }} -> http://{{ sd_app_host }}:{{ sd_app_port }}
       every {{ sd_traffic_interval }} (+ up to {{ sd_traffic_jitter }} jitter).
-      First burst: {{ sd_traffic_run.stdout_lines | default(['not run']) | length }} lines,
-      rc={{ sd_traffic_run.rc | default('n/a') }}
+      First burst via sd-traffic.service:
+      {{ 'ok' if (sd_traffic_start.rc | default(1)) == 0 else 'app not reachable yet, the timer will retry' }},
+      {{ sd_traffic_run.stdout_lines | default([]) | length }} log lines.
+  when: sd_traffic_start is not skipped

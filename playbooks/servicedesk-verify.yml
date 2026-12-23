@@ -64,8 +64,9 @@
         fail_msg: >-
           No host in {{ sd_middleware_group }} & {{ sd_middleware_distro_group }}
           {{ ('within ' ~ sd_ring_group) if sd_ring_group | length > 0 else '' }}.
-          examples/web-app must include a host with role "middleware" in
-          linux_hosts, and the EC2 tag is case-sensitive: Role=middleware gives
+          The estate (web-app, web-app-adds, or each ring of the ring fence)
+          needs a host with role "middleware", and the EC2 tag is
+          case-sensitive: Role=middleware gives
           role_middleware, Role=Middleware gives role_Middleware and matches
           nothing.
 
@@ -167,6 +168,34 @@
         SD_BASE_URL: "http://{{ sd_app_host }}:{{ sd_app_port }}"
       register: sd_v_traffic
       changed_when: false
+
+    # The burst above runs the script directly, which proves the app answers.
+    # The scheduled traffic is the timer's job, so check that too: a stopped or
+    # failing timer means the flow data stops growing while every page loads.
+    - name: Read the traffic timer and the last scheduled burst
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+      loop: [sd-traffic.timer, sd-traffic.service]
+      register: sd_v_units
+
+    - name: Assert the traffic timer is running and its last burst could start
+      vars:
+        _timer: "{{ sd_v_units.results[0].status }}"
+        _burst: "{{ sd_v_units.results[1].status }}"
+      ansible.builtin.assert:
+        that:
+          - _timer.ActiveState == 'active'
+          - _timer.UnitFileState == 'enabled'
+          # 200 and above are systemd's own exit codes (216 = GROUP ...): the
+          # unit never reached the script. 0 or 1 come from sd-traffic.py.
+          - (_burst.ExecMainStatus | default(0) | int) < 200
+        fail_msg: >-
+          Scheduled traffic is not running on {{ inventory_hostname }}:
+          sd-traffic.timer is {{ _timer.ActiveState }} / {{ _timer.UnitFileState }},
+          last sd-traffic.service status {{ _burst.ExecMainStatus | default('n/a') }}.
+          Re-run playbooks/servicedesk-client.yml (it fails with the reason when
+          the unit cannot start), or see journalctl -u sd-traffic.service.
+      when: sd_traffic_enabled | default(true) | bool
 
     - name: Report the verified state
       ansible.builtin.debug:

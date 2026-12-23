@@ -73,7 +73,8 @@ in an `env_*.yml` group_vars file.
 No static secrets in Git.
 
 - **SSH key** is fetched from Secrets Manager at converge time and written to
-  `/etc/ansible/keys/ansible_ed25519` (see `scripts/reconverge.sh` and
+  `/etc/ansible/keys/ansible_rsa`, the path `inventory/group_vars/all.yml`
+  points at whatever the key type (see `scripts/reconverge.sh` and
   `bootstrap.yml`).
 - **WinRM credential** is resolved in-play via the `amazon.aws.aws_secret`
   lookup (see `inventory/group_vars/os_windows.yml`).
@@ -217,7 +218,9 @@ unset OLD
 Step 1 is complete when a plain
 `ansible role_adc:role_rodc -m ansible.windows.win_ping` succeeds with no `-e`.
 Member servers keep their own local account, so step 2 does not wait for it.
-The Windows bastion is not in the inventory; change it over RDP. A host rebuilt
+The reset playbook does not reach the Windows bastion (it is `os_bastion`, not
+`os_windows`): change it over RDP. Until you do, `flow-bastion.yml`, which logs
+in with the new password from the secret, is rejected there. A host rebuilt
 after the apply reads the new password at first boot and needs neither step.
 
 ## Ubuntu task playbooks
