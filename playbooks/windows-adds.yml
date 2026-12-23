@@ -1,7 +1,7 @@
 ---
 # Promote a Windows Server to the FIRST domain controller of a NEW forest.
 # Root domain: ad_domain_name from inventory/group_vars/os_windows.yml -- the
-# ADDomain tag Terraform sets (examples/adds, examples/custom), else
+# ADDomain tag Terraform sets (examples/adds, examples/web-app-adds), else
 # safemarch.local.
 #
 #   ansible-playbook playbooks/windows-adds.yml
@@ -45,8 +45,8 @@
           builds a NEW forest, so it must have exactly one target — two would
           create two unrelated forests both named {{ ad_domain_name }}.
           Additional writable DCs belong to Role=adc and
-          playbooks/windows-adc.yml. Fix the Role tag in terraform.tfvars
-          (windows_server_roles) and re-run the inventory.
+          playbooks/windows-adc.yml. Fix the role in terraform.tfvars
+          (windows_hosts), apply, and re-run the inventory.
         success_msg: "Single forest root: {{ groups['role_dc'] | first }}"
 
     - name: Skip hosts that could not be reached (no facts gathered = unreachable)

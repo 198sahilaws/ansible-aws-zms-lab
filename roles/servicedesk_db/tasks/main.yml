@@ -13,22 +13,28 @@
   register: sd_db_units
   changed_when: false
   failed_when: false
+  # ORDER MATTERS: mariadb first. MariaDB's package installs mysql.service and
+  # mysqld.service as ALIASES of mariadb.service (created when the unit is
+  # enabled), so `systemctl cat mysql.service` also succeeds on a MariaDB host.
+  # Probing mysql first sent RHEL/Amazon Linux/SLES hosts down the Oracle MySQL
+  # branch and the drop-in at /etc/mysql/mysql.conf.d, which does not exist
+  # there. Oracle MySQL never provides mariadb.service, so this probe is exact.
   loop:
-    - mysql
     - mariadb
+    - mysql
 
 - name: Record the unit, config directory and socket for this family
   ansible.builtin.set_fact:
     # Oracle MySQL on Ubuntu is 'mysql'; everything else in this estate is
     # 'mariadb'. Probed rather than mapped from the distro, for the same reason
     # the Python interpreter is probed: a map is wrong the moment an AMI changes.
-    sd_db_unit: "{{ 'mysql' if sd_db_units.results[0].rc == 0 else 'mariadb' }}"
+    sd_db_unit: "{{ 'mariadb' if sd_db_units.results[0].rc == 0 else 'mysql' }}"
     sd_db_confdir: >-
-      {{ sd_db_confdir_mysql_debian
+      {{ (sd_db_confdir_mariadb_redhat if ansible_facts['os_family'] == 'RedHat'
+          else sd_db_confdir_mariadb_suse if ansible_facts['os_family'] == 'Suse'
+          else sd_db_confdir_mariadb_debian)
          if sd_db_units.results[0].rc == 0
-         else (sd_db_confdir_mariadb_redhat if ansible_facts['os_family'] == 'RedHat'
-               else sd_db_confdir_mariadb_suse if ansible_facts['os_family'] == 'Suse'
-               else sd_db_confdir_mariadb_debian) }}
+         else sd_db_confdir_mysql_debian }}
     sd_db_socket: >-
       {{ sd_db_socket_debian
          if ansible_facts['os_family'] == 'Debian'
@@ -39,9 +45,10 @@
   ansible.builtin.fail:
     msg: >-
       {{ inventory_hostname }} is the service desk database host but has neither
-      mysql.service nor mariadb.service. Run the matching distro playbook first
-      (playbooks/ubuntu-mysql.yml for this deployment), or point sd_db_group /
-      sd_db_distro_group at a different host in vars/servicedesk.yml.
+      mariadb.service nor mysql.service. Run the matching distro playbook first
+      (ubuntu-mysql.yml, rhel-mariadb.yml, amazonlinux-mysql.yml or
+      sles-mariadb.yml; site.yml runs it before this play), or point
+      sd_db_group / sd_db_distro_group at a different host in vars/servicedesk.yml.
   when:
     - sd_db_units.results[0].rc != 0
     - sd_db_units.results[1].rc != 0

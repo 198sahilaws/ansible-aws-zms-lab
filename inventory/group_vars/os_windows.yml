@@ -25,7 +25,7 @@ ansible_password: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, regi
 
 # The AD forest the windows-adds, -adc, -rodc and -domain-join plays build or
 # join. Terraform publishes it as the EC2 tags ADDomain / ADNetBIOS where the
-# deployment sets publish_ad_domain (examples/adds and examples/custom,
+# deployment sets publish_ad_domain (examples/adds and examples/web-app-adds,
 # from their ad_domain_name variable, default safemarch.local). Without the tags
 # (an instance built outside these deployments) the plays fall back to
 # safemarch.local / SAFEMARCH, the same default as Terraform and the Azure lab

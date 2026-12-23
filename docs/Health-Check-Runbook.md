@@ -15,12 +15,15 @@ because no host in this deployment carries those tags.
 
 | Role | Tag intersection | What runs on it |
 |---|---|---|
-| Control node | management subnet; in `os_linux` and `role_ansible_control` (tags OS=linux, Role=ansible-control), no `distro_*` group | `/opt/control-repo`, two systemd timers, Ansible |
+| Control node | ansible-management subnet (web-app, web-app-adds) or management subnet (adds, ring fence); in `os_linux` and `role_ansible_control` (tags OS=linux, Role=ansible-control), no `distro_*` group | `/opt/control-repo`, two systemd timers, Ansible |
 | Bastion | `role_bastion` | SSH jump host / SSM target |
-| Web | `role_web` ∩ `distro_ubuntu` | `apache2` on 80, `servicedesk` (gunicorn) on **8090** — HTML only |
-| Middleware | `role_middleware` ∩ `distro_ubuntu` | `servicedesk` (gunicorn) on **8091** — all SQL, holds the DB password |
-| DB | `role_db` ∩ `distro_ubuntu` | Oracle MySQL 8 (`mysql.service`) on 3306, schema `servicedesk` |
-| Client | `role_client` ∩ `distro_ubuntu` | `sd-traffic.timer` generating load at the web host |
+| Web | `role_web` ∩ `os_linux` | Apache on 80 (`apache2`, or `httpd` on Amazon Linux / RHEL), `servicedesk` (gunicorn) on **8090** — HTML only |
+| Middleware | `role_middleware` ∩ `os_linux` | `servicedesk` (gunicorn) on **8091** — all SQL, holds the DB password |
+| DB | `role_db` ∩ `os_linux` | on 3306, schema `servicedesk`: Oracle MySQL 8 (`mysql.service`) on Ubuntu, MariaDB (`mariadb.service`) on Amazon Linux, RHEL and SLES |
+| Client | `role_client` ∩ `os_linux` | `sd-traffic.timer` generating load at the web host |
+
+`examples/web-app` builds every tier on Ubuntu; `examples/web-app-adds` and the
+ring fence build each tier on the distro their `linux_distro` / `tier_os` chose.
 
 The service desk is **three tiers on three hosts** (app version 2.x):
 
@@ -46,10 +49,10 @@ replaced and the IP changes:
 ```bash
 # On the control node, as ubuntu, from /opt/control-repo
 ansible-inventory --graph
-ansible role_web:\&distro_ubuntu        --list-hosts
-ansible role_middleware:\&distro_ubuntu --list-hosts
-ansible role_db:\&distro_ubuntu         --list-hosts
-ansible role_client:\&distro_ubuntu     --list-hosts
+ansible role_web:\&os_linux        --list-hosts
+ansible role_middleware:\&os_linux --list-hosts
+ansible role_db:\&os_linux         --list-hosts
+ansible role_client:\&os_linux     --list-hosts
 ```
 
 Throughout this document `WEB`, `MW`, `DB` and `CLIENT` mean the private IPs
@@ -58,7 +61,7 @@ those commands return.
 If `role_middleware` is empty, the estate predates the three-tier split or the
 EC2 tag is wrong. The group name is derived verbatim from the tag, so
 `Role=Middleware` produces `role_Middleware` and matches nothing; check
-`ubuntu_server_roles` in `examples/web-app/main.tf` and the actual tag with
+`linux_hosts` in the example's `main.tf` and the actual tag with
 `ansible-inventory --graph`.
 
 ### Getting a shell
@@ -90,14 +93,16 @@ ansible-inventory --graph
 ansible all -m ping
 
 # --- are the four application tiers up? ---
-ansible role_web:\&distro_ubuntu        -m command -a 'systemctl is-active servicedesk apache2'
-ansible role_middleware:\&distro_ubuntu -m command -a 'systemctl is-active servicedesk'
-ansible role_db:\&distro_ubuntu         -m command -a 'systemctl is-active mysql'
-ansible role_client:\&distro_ubuntu     -m command -a 'systemctl is-active sd-traffic.timer'
+# (Apache is httpd, not apache2, on Amazon Linux and RHEL; the database is
+#  mariadb, not mysql, everywhere but Ubuntu)
+ansible role_web:\&os_linux        -m command -a 'systemctl is-active servicedesk apache2'
+ansible role_middleware:\&os_linux -m command -a 'systemctl is-active servicedesk'
+ansible role_db:\&os_linux         -m command -a 'systemctl is-active mysql'
+ansible role_client:\&os_linux     -m command -a 'systemctl is-active sd-traffic.timer'
 
 # --- is the application actually serving? both legs, each from its own host ---
-ansible role_web:\&distro_ubuntu        -m uri -a "url=http://localhost:8090/health status_code=200,503 return_content=yes"
-ansible role_middleware:\&distro_ubuntu -m uri -a "url=http://localhost:8091/health status_code=200,503 return_content=yes"
+ansible role_web:\&os_linux        -m uri -a "url=http://localhost:8090/health status_code=200,503 return_content=yes"
+ansible role_middleware:\&os_linux -m uri -a "url=http://localhost:8091/health status_code=200,503 return_content=yes"
 ```
 
 Then the single authoritative end-to-end test:
@@ -469,7 +474,7 @@ first; if someone has lowered it below 5s, the web tier will time out and blame
 the middleware for the database's failure.
 
 An empty or missing `SD_MIDDLEWARE_URL` means `servicedesk-web.yml` could not
-resolve a host in `role_middleware ∩ distro_ubuntu` — check the tag, not the
+resolve a host in `role_middleware ∩ os_linux` — check the tag, not the
 network.
 
 ### Re-deploy this tier
@@ -485,7 +490,7 @@ ansible-playbook playbooks/ubuntu-apache2.yml
 ## 4. Middleware tier
 
 `servicedesk` (gunicorn) on port **8091**, on the `role_middleware ∩
-distro_ubuntu` host. Same unit name, same paths and same payload as the web
+os_linux` host. Same unit name, same paths and same payload as the web
 tier — `SD_TIER=middleware` is the only difference, and it is what makes
 `wsgi.py` import `sdapp.api` instead of `sdapp.web`.
 
@@ -679,10 +684,10 @@ ansible-playbook playbooks/ubuntu-mysql.yml      # installs the server
 ansible-playbook playbooks/servicedesk-db.yml    # database, account, drop-in
 ```
 
-`servicedesk-db.yml` derives the grant from `role_middleware ∩ distro_ubuntu`.
-If that group is empty it falls back to `10.0.0.0`, producing a `10.%` grant
-that happens to work in this estate by accident — so a missing middleware tag
-will not necessarily show up here. Check the group, not the grant.
+`servicedesk-db.yml` grants `sdapp` from any host (`'%'`), so the grant no
+longer depends on the middleware's address. It still looks the middleware up
+in `role_middleware ∩ os_linux` and fails, naming the group, when there is
+none: a missing middleware tag shows up here, not as a wrong grant.
 
 ---
 

@@ -74,6 +74,27 @@ def _json(payload, status=200):
     return jsonify(_jsonable(payload)), status
 
 
+def _body_or_error(*text_fields):
+    """Return (payload, None) or (None, a 400 response).
+
+    The JSON body must be an object, and each named field, when present, a
+    string. Without this a JSON list body, or {"subject": 7}, reached .get() or
+    .strip() and came back as a 500, which reads as "the app is broken" when it
+    is the caller's input that is wrong.
+    """
+    payload = request.get_json(silent=True)
+    if payload is None:
+        payload = {}
+    if not isinstance(payload, dict):
+        return None, _json({"error": "request body must be a JSON object"}, 400)
+    wrong = [k for k in text_fields
+             if payload.get(k) is not None and not isinstance(payload[k], str)]
+    if wrong:
+        return None, _json({"error": "these fields must be strings",
+                            "fields": wrong}, 400)
+    return payload, None
+
+
 # --- business rules ----------------------------------------------------------
 
 def sla(row, now=None):
@@ -258,7 +279,9 @@ def api_ticket(ref):
 
 @app.route("/api/tickets", methods=["POST"])
 def api_create():
-    payload = request.get_json(silent=True) or {}
+    payload, error = _body_or_error("subject", "body", "category", "requester")
+    if error:
+        return error
     subject = (payload.get("subject") or "").strip()
     if not subject:
         return _json({"error": "subject is required"}, 400)
@@ -276,7 +299,7 @@ def api_create():
     # the response now says so, because silently changing a caller's input and
     # not telling them is the bug people actually trip over.
     wanted = payload.get("priority")
-    priority = wanted if wanted in PRIORITIES else "P3"
+    priority = wanted if isinstance(wanted, str) and wanted in PRIORITIES else "P3"
     agent = least_loaded_agent()
 
     # _next_ref() is MAX+1, and gunicorn runs several workers, so two tickets
@@ -310,7 +333,9 @@ def api_create():
 
 @app.route("/api/tickets/<ref>/comments", methods=["POST"])
 def api_comment(ref):
-    payload = request.get_json(silent=True) or {}
+    payload, error = _body_or_error("body", "author")
+    if error:
+        return error
     body = (payload.get("body") or "").strip()
     if not body:
         return _json({"error": "body is required"}, 400)

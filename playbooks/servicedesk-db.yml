@@ -72,7 +72,7 @@
 
     - name: Fail when no middleware host matches this database host
       # Previously this fell back to granting '10.0.0.%', which can be a real
-      # subnet (in examples/custom, 10.0.0.0/16, the public subnet the bastion sits in). No guessed grant: say what is missing.
+      # subnet (a VPC's public tier). No guessed grant: say what is missing.
       ansible.builtin.fail:
         msg: >-
           {{ inventory_hostname }} would serve the service desk, but no host is in

@@ -193,6 +193,33 @@ ansible-playbook playbooks/windows-domain-join.yml --limit win-app01 -e domain_d
 > The forest build requires `ansible-control/adds-dsrm-password` to exist in
 > Secrets Manager (a strong DSRM password as a plain string) before running.
 
+### Changing the Windows admin password
+
+Changing `windows_admin_password` in Terraform updates the secret, not the
+hosts (first boot never runs again), so from then on every Windows play is
+rejected. After the `terraform apply`, push the new password while connecting
+with the **old** one:
+
+```bash
+read -rsp 'Previous Windows admin password: ' OLD; echo   # not echoed, not in history
+# 1. The forest-root DC only. Once a host is a DC its "local" admin is the
+#    domain account: the additional DC gets the change by replication (about a
+#    minute in one site) and the RODC passes admin logons to a writable DC.
+#    Targeting them too would race replication and get the old password rejected.
+ansible-playbook playbooks/windows-reset-admin.yml --limit role_dc \
+    -e ansible_password="$OLD"
+# 2. Then every member server, each with its own local account.
+ansible-playbook playbooks/windows-reset-admin.yml \
+    --limit 'os_windows:!role_dc:!role_adc:!role_rodc' -e ansible_password="$OLD"
+unset OLD
+```
+
+Step 1 is complete when a plain
+`ansible role_adc:role_rodc -m ansible.windows.win_ping` succeeds with no `-e`.
+Member servers keep their own local account, so step 2 does not wait for it.
+The Windows bastion is not in the inventory; change it over RDP. A host rebuilt
+after the apply reads the new password at first boot and needs neither step.
+
 ## Ubuntu task playbooks
 
 Linux playbooks under `playbooks/`. They default to `os_linux` and safely skip
@@ -246,7 +273,7 @@ real, continuously changing east-west traffic on the estate rather than leaving
 the service ports idle. (The ZMS microservices app was dropped, as in the Azure
 lab; see below.)
 
-### Service Desk — three tiers, `examples/web-app`
+### Service Desk — three tiers, `examples/web-app` and `examples/web-app-adds`
 
 Flask + gunicorn, split across three hosts. Full detail in
 [`docs/Service-Desk-Lab.md`](docs/Service-Desk-Lab.md); triage in
@@ -254,11 +281,11 @@ Flask + gunicorn, split across three hosts. Full detail in
 
 | Playbook | Target | What it does |
 |---|---|---|
-| `playbooks/servicedesk-db.yml` | `role_db` ∩ `distro_ubuntu` | Database, app account, MySQL drop-in. The account is granted from any host (`'%'`), as in the Azure lab: ZMS alone decides who reaches 3306. Skips estates with no middleware host. |
-| `playbooks/servicedesk-middleware.yml` | `role_middleware` ∩ `distro_ubuntu` | Business-logic tier on **:8091**. Owns the schema, the seed and the only database credential in the estate. |
-| `playbooks/servicedesk-web.yml` | `role_web` ∩ `distro_ubuntu` | Frontend tier on **:8090**. Renders HTML from the middleware over HTTP; **no** database credentials. |
-| `playbooks/servicedesk-client.yml` | `role_client` ∩ `distro_ubuntu` | `sd-traffic.timer`, a real HTTP client firing every 2 min with jitter. |
-| `playbooks/servicedesk-verify.yml` | `role_client` ∩ `distro_ubuntu` | End-to-end asserts, outside-in. **Run by hand** — see below. |
+| `playbooks/servicedesk-db.yml` | `role_db` ∩ `os_linux` | Database, app account, MySQL drop-in. The account is granted from any host (`'%'`), as in the Azure lab: ZMS alone decides who reaches 3306. Skips estates with no middleware host. |
+| `playbooks/servicedesk-middleware.yml` | `role_middleware` ∩ `os_linux` | Business-logic tier on **:8091**. Owns the schema, the seed and the only database credential in the estate. |
+| `playbooks/servicedesk-web.yml` | `role_web` ∩ `os_linux` | Frontend tier on **:8090**. Renders HTML from the middleware over HTTP; **no** database credentials. |
+| `playbooks/servicedesk-client.yml` | `role_client` ∩ `os_linux` | `sd-traffic.timer`, a real HTTP client firing every 2 min with jitter. |
+| `playbooks/servicedesk-verify.yml` | `role_client` ∩ `os_linux` | End-to-end asserts, outside-in. **Run by hand** — see below. |
 | `playbooks/servicedesk-app.yml` | — | Compatibility alias: imports the middleware and web plays in order. |
 
 ```
@@ -271,8 +298,29 @@ hosts and `SD_TIER` in the environment file decides which Flask app `wsgi.py`
 imports.
 
 `role_middleware` comes from the EC2 tag `Role=middleware`, set by the
-`middleware` host in `linux_hosts` in the Terraform repo's `examples/web-app`. The group
-name is derived verbatim, so `Role=Middleware` matches nothing.
+`middleware` host in `linux_hosts` in the Terraform repo's `examples/web-app` and
+`examples/web-app-adds`. The group name is derived verbatim, so `Role=Middleware`
+matches nothing.
+
+### Choosing the distro and the AD domain (`examples/web-app-adds`)
+
+- **Service Desk on any distro**, as in the Azure lab. `vars/servicedesk.yml`
+  places each tier on `role_<tier>` ∩ `os_linux` instead of `distro_ubuntu`. The
+  roles already handled every family (apt / dnf / zypper, MySQL or MariaDB,
+  firewalld), but the Ubuntu pin silently left Amazon Linux, RHEL or SLES tiers
+  out. The database follows the db host: Oracle MySQL on Ubuntu, MariaDB on
+  Amazon Linux, RHEL and SLES. `servicedesk-web.yml` and `servicedesk-client.yml`
+  now skip estates with no `role_middleware` group, as the db and middleware
+  plays already did, so a Linux web or client host elsewhere is left alone.
+- **AD domain from Terraform.** `web-app-adds` tags both DCs with `ADDomain` /
+  `ADNetBIOS`, like `adds`; `group_vars/os_windows.yml` reads them.
+- **Ubuntu 26.04 MySQL.** MySQL 8.4 no longer loads `mysql_native_password`,
+  which root and `sdapp` use, so `ubuntu-mysql.yml` turns it back on (and
+  restarts MySQL once) only when `mysqld --version` is Oracle MySQL 8.4.x.
+  22.04 and 24.04 (MySQL 8.0) are untouched.
+- **Passwords in the unit's environment file** are shell-quoted, so a password
+  containing `'`, `"`, `\` or a leading or trailing space reaches gunicorn intact
+  (systemd strips those from unquoted values, and the app answered 503).
 
 ### Scheduling
 

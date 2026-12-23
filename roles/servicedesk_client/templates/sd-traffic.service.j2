@@ -8,8 +8,10 @@ Wants=network-online.target
 Type=oneshot
 # Runs as an unprivileged, existing account. The generator writes nothing to
 # disk and needs no privileges — it only opens outbound HTTP.
+# No Group= on purpose: systemd then uses nobody's primary group, which is
+# 'nogroup' on Ubuntu/SLES but 'nobody' on RHEL and Amazon Linux. A hard-coded
+# Group=nogroup failed there with status 216/GROUP and the timer sent nothing.
 User=nobody
-Group=nogroup
 Environment=SD_BASE_URL=http://{{ sd_app_host }}:{{ sd_app_port }}
 ExecStart=/usr/bin/python3 {{ sd_traffic_dir }}/sd-traffic.py --once
 SyslogIdentifier=sd-traffic

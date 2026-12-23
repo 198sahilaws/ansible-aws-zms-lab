@@ -47,7 +47,7 @@
     msg: >-
       No host is in both {{ sd_db_group }} and {{ sd_db_distro_group }}
       {{ ('within ' ~ sd_ring_group) if sd_ring_group | default('', true) | length > 0 else '' }},
-      so the service desk has nowhere to store data. Deploy an Ubuntu host with
+      so the service desk has nowhere to store data. Deploy a Linux host with
       Role=db (examples/web-app does this), or repoint sd_db_group /
       sd_db_distro_group in vars/servicedesk.yml. In a ring-fenced estate this
       also fires when the ring itself has no db host — every ring gets a full
@@ -74,7 +74,7 @@
       {{ ('within ' ~ sd_ring_group) if sd_ring_group | default('', true) | length > 0 else '' }},
       so the web tier has nothing to render.
       The group comes from the EC2 tag Role=middleware — check that
-      ubuntu_server_roles in the Terraform deployment includes "middleware"
+      linux_hosts in the Terraform deployment has a host with role "middleware"
       and that `ansible-inventory --graph` shows {{ sd_middleware_group }}.
       Note the tag value is lowercase and the group name is derived from it
       verbatim; Role=Middleware produces role_Middleware and will not match.

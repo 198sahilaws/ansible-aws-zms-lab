@@ -48,6 +48,7 @@
 
     - name: Set the MariaDB root password (switch root from unix_socket to password auth)
       ansible.mysql.mysql_user:
+        column_case_sensitive: true   # the default; explicit so grants never get uppercased column names
         name: root
         host: localhost
         password: "{{ mysql_root_password }}"

@@ -101,8 +101,8 @@
           - domain_dns_server | length > 0
         fail_msg: >-
           No host in the role_dc group, so the DC's DNS address is unknown and the
-          domain join cannot resolve {{ ad_domain_name }}. Ensure windows_server_roles
-          includes a "dc" entry, or pass -e domain_dns_server=<ip>.
+          domain join cannot resolve {{ ad_domain_name }}. Ensure windows_hosts
+          in terraform.tfvars has a host with role "dc", or pass -e domain_dns_server=<ip>.
 
     - name: Point DNS at the domain controller (needed to resolve the domain)
       ansible.windows.win_dns_client:

@@ -28,7 +28,10 @@
 # If even the current password is unknown, WinRM cannot be used at all — recover
 # out-of-band instead: AWS SSM Run Command (AWS-RunPowerShellScript) to reset the
 # account, or recreate the VM so user_data re-provisions it:
-#   terraform apply -replace='module.compute_windows.aws_instance.windows["1"]'
+#   terraform apply -replace='module.estate.module.compute_windows[0].aws_instance.windows["<host key>"]'
+#
+# Changing windows_admin_password on purpose? See README.md, "Changing the
+# Windows admin password": domain controllers first, then member servers.
 
 - name: Re-sync Windows local admin password from the consolidated secret
   hosts: "{{ target | default('os_windows') }}"

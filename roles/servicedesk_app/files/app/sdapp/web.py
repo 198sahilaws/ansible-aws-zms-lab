@@ -20,6 +20,8 @@ TWO FAILURE MODES, DELIBERATELY DISTINGUISHED
   split there was only one thing that could break; now there are two, and a lab
   whose error page cannot tell you which is a worse lab.
 """
+import urllib.parse
+
 from flask import Flask, Response, jsonify, render_template, request
 
 from . import client, config
@@ -93,7 +95,10 @@ def index():
 
 @app.route("/ticket/<ref>")
 def ticket_detail(ref):
-    resp = client.get("/api/tickets/" + ref)
+    # Quote the ref: Flask has already URL-decoded it, so /ticket/a%3Fb arrives
+    # as "a?b", and pasted raw that becomes a query string, or (with a space)
+    # an InvalidURL that client.py reports as "middleware unreachable".
+    resp = client.get("/api/tickets/" + urllib.parse.quote(ref, safe=""))
     if resp.status == 404:
         return render_template("error.html", app_name=config.APP_NAME,
                                detail="No ticket with reference %s." % ref,

@@ -1,10 +1,13 @@
 # Service Desk Lab
 
 A small internal IT service desk, split across **three tiers on three hosts**:
-Flask + gunicorn rendering HTML on the Ubuntu **web** host, Flask + gunicorn
-holding the business logic on the Ubuntu **middleware** host, and Oracle MySQL
-on the Ubuntu **db** host. A traffic generator on the Ubuntu **client** host
-drives the whole thing. Built for `examples/web-app`.
+Flask + gunicorn rendering HTML on the **web** host, Flask + gunicorn holding
+the business logic on the **middleware** host, and the database on the **db**
+host (Oracle MySQL on Ubuntu, MariaDB on Amazon Linux, RHEL and SLES). A traffic
+generator on the **client** host drives the whole thing. Built for
+`examples/web-app` (all Ubuntu), `examples/web-app-adds` and each ring of
+`examples/multi-environment-ring-fencing` (each tier on the distro its
+`tier_os` chose).
 
 It exists to put realistic, continuously changing data in front of MySQL and to
 make the tiers talk to each other over the network, so the estate produces
@@ -21,10 +24,10 @@ boundaries on two different protocols before it reaches storage.
 
 | Host | Group intersection | What runs there |
 |---|---|---|
-| web | `role_web & distro_ubuntu` | gunicorn on **:8090** — HTML only, no DB driver, no credentials |
-| middleware | `role_middleware & distro_ubuntu` | gunicorn on **:8091** — all SQL, all business rules, creates + seeds the schema |
-| db | `role_db & distro_ubuntu` | MySQL 8, schema `servicedesk` |
-| client | `role_client & distro_ubuntu` | `sd-traffic.timer`, real HTTP every 2 min |
+| web | `role_web & os_linux` | gunicorn on **:8090** — HTML only, no DB driver, no credentials |
+| middleware | `role_middleware & os_linux` | gunicorn on **:8091** — all SQL, all business rules, creates + seeds the schema |
+| db | `role_db & os_linux` | MySQL 8 (Ubuntu) or MariaDB (Amazon Linux, RHEL, SLES), schema `servicedesk` |
+| client | `role_client & os_linux` | `sd-traffic.timer`, real HTTP every 2 min |
 
 Declared in `vars/servicedesk.yml`, resolved from inventory groups at run time —
 never hardcoded IPs. Re-run Terraform, get new addresses, converge again, and the
@@ -307,7 +310,7 @@ the wrong host.
 | Front door | `:8090` | `:8090`, unchanged |
 
 Terraform side: `middleware` added to the Linux role allow-lists in
-`modules/estate/variables.tf`, `examples/custom/variables.tf` **and each
+`modules/estate/variables.tf` **and each
 `modules/compute-<distro>/variables.tf`** — the child-module validation is the
 real gate, and missing it fails the plan with a confusing message. The security
 groups needed no change: they already allow all inbound from within the VPC, so
@@ -322,3 +325,9 @@ groups needed no change: they already allow all inbound from within the VPC, so
   the problem instead of a 500.
 - The `sdapp` account is granted from any host (`'%'`), as in the Azure lab; ZMS
   decides which hosts reach 3306.
+- The tiers are placed on `role_<tier> & os_linux` instead of `distro_ubuntu`,
+  so `examples/web-app-adds` can build any tier on Amazon Linux, RHEL or SLES
+  (the db then runs MariaDB). The web and client plays skip an estate with no
+  middleware tier.
+- `/etc/servicedesk/servicedesk.env` values are shell-quoted, so a database
+  password with quotes, backslashes or edge spaces reaches the service intact.

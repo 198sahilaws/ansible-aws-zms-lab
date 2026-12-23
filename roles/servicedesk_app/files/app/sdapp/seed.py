@@ -333,30 +333,49 @@ def seed(force=False):
             if existing and not force:
                 print("already seeded: %d tickets present, nothing to do" % existing)
                 return 0
-            if force and existing:
+            if force:
                 # Children first; FK on comments is ON DELETE CASCADE but
-                # tickets->users is not, so order still matters.
+                # tickets->users is not, so order still matters. Unconditional
+                # under --force: a half-seeded database (users but no tickets)
+                # would otherwise hit duplicate usernames below.
                 cur.execute("DELETE FROM comments")
                 cur.execute("DELETE FROM tickets")
                 cur.execute("DELETE FROM users")
-                for table in ("comments", "tickets", "users"):
-                    cur.execute("ALTER TABLE %s AUTO_INCREMENT = 1" % table)
-                print("cleared existing data (--force)")
 
             users, tickets, comments = build(rng, now)
 
+            # EXPLICIT ids. build() links tickets to users and comments to
+            # tickets by position (ids 1..n), which used to be guaranteed by
+            # resetting AUTO_INCREMENT before the inserts. But ALTER TABLE
+            # commits implicitly, so the DELETEs above were already permanent
+            # by then and any failure below left an empty database. With the
+            # ids stated, the deletes and inserts are one transaction: a
+            # failure rolls back to the old data.
             cur.executemany(
-                "INSERT INTO users (username, full_name, email, role) "
-                "VALUES (%s, %s, %s, %s)", users)
+                "INSERT INTO users (id, username, full_name, email, role) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                [(i + 1,) + row for i, row in enumerate(users)])
             cur.executemany(
-                "INSERT INTO tickets (ref, subject, body, category, status, "
+                "INSERT INTO tickets (id, ref, subject, body, category, status, "
                 "priority, requester_id, assignee_id, created_at, updated_at, "
-                "closed_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                tickets)
+                "closed_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                [(i + 1,) + row for i, row in enumerate(tickets)])
             cur.executemany(
                 "INSERT INTO comments (ticket_id, author_id, body, is_internal, "
                 "created_at) VALUES (%s, %s, %s, %s, %s)", comments)
         conn.commit()
+        if force:
+            print("cleared existing data (--force)")
+            # Cosmetic, and only now that the data is safe: pull the counters
+            # back to MAX(id)+1 so new tickets do not jump past the old range.
+            # InnoDB never sets AUTO_INCREMENT below MAX(id)+1, so "= 1" means
+            # exactly that. Failure here costs nothing but tidy ids.
+            try:
+                with conn.cursor() as cur:
+                    for table in ("comments", "tickets", "users"):
+                        cur.execute("ALTER TABLE %s AUTO_INCREMENT = 1" % table)
+            except Exception as exc:  # noqa: BLE001 - best effort by design
+                print("note: could not reset AUTO_INCREMENT: %s" % exc)
         print("inserted %d users, %d tickets, %d comments (seed=%d, %d days)"
               % (len(users), len(tickets), len(comments),
                  config.SEED_RANDOM, config.SEED_DAYS))

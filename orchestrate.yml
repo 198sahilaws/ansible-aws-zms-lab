@@ -50,9 +50,9 @@
 - import_playbook: playbooks/linux-fileshare.yml     # role_fileshare & os_linux
 - import_playbook: playbooks/linux-client.yml        # role_client    & os_linux
 
-# --- 2b. Service desk (Flask + MySQL, examples/web-app) -------------------
-# db -> middleware -> web -> client. No-ops with "no hosts matched" on an estate
-# without an Ubuntu role_web/role_middleware/role_db/role_client quartet.
+# --- 2b. Service desk (Flask + MySQL/MariaDB, examples/web-app, web-app-adds) -
+# db -> middleware -> web -> client, on any Linux distro (role_<tier> & os_linux).
+# Every play ends early on an estate with no role_middleware host.
 #
 # NOT playbooks/servicedesk-app.yml — it is a compatibility alias that imports
 # the two plays below, and importing it here as well would run them twice.
@@ -60,10 +60,10 @@
 # These four must stay in step with the LINUX_PLAYS array in
 # scripts/converge.sh, which is what the ansible-estate timer actually runs.
 # Adding a play here alone means it never runs on a schedule.
-- import_playbook: playbooks/servicedesk-db.yml         # role_db         & distro_ubuntu
-- import_playbook: playbooks/servicedesk-middleware.yml # role_middleware & distro_ubuntu
-- import_playbook: playbooks/servicedesk-web.yml        # role_web        & distro_ubuntu
-- import_playbook: playbooks/servicedesk-client.yml     # role_client     & distro_ubuntu
+- import_playbook: playbooks/servicedesk-db.yml         # role_db         & os_linux
+- import_playbook: playbooks/servicedesk-middleware.yml # role_middleware & os_linux
+- import_playbook: playbooks/servicedesk-web.yml        # role_web        & os_linux
+- import_playbook: playbooks/servicedesk-client.yml     # role_client     & os_linux
 
 # --- 3. Windows AD chain (forest -> members -> RODC -> services) -------------
 - import_playbook: playbooks/windows-adds.yml        # role_dc

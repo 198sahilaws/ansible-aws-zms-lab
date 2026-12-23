@@ -17,12 +17,7 @@ port = {{ sd_db_port }}
 # THE SECOND MOST COMMON. Without this, every connection from the middleware
 # triggers a reverse DNS lookup that has no answer in the VPC, so connects take
 # seconds and time out under load. Grants must then be by IP pattern, which is
-# what the '{{ sd_db_user }}'@'<subnet>.%' grant already is. The pattern itself
-# is derived per converge from the middleware host's address and deliberately
-# NOT interpolated here: this file notifies a MySQL restart when it changes,
-# so a comment that tracked the middleware's address would bounce the database
-# — and with it every open connection — to rewrite a comment. Run
-# `SELECT host FROM mysql.user WHERE user='{{ sd_db_user }}';` to see it.
+# what '{{ sd_db_user }}'@'{{ sd_db_client_pattern }}' already is.
 skip-name-resolve = 1
 
 # The app opens a connection per request on purpose (see sdapp/db.py) — that is

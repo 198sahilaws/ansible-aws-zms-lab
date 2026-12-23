@@ -64,8 +64,8 @@
         fail_msg: >-
           No host in {{ sd_middleware_group }} & {{ sd_middleware_distro_group }}
           {{ ('within ' ~ sd_ring_group) if sd_ring_group | length > 0 else '' }}.
-          examples/web-app must include "middleware" in ubuntu_server_roles,
-          and the EC2 tag is case-sensitive: Role=middleware gives
+          examples/web-app must include a host with role "middleware" in
+          linux_hosts, and the EC2 tag is case-sensitive: Role=middleware gives
           role_middleware, Role=Middleware gives role_Middleware and matches
           nothing.
 

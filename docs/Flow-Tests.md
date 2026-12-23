@@ -36,21 +36,16 @@ To reach the control node without SSH, open a Session Manager shell
 
 ## Which flows exist in which estate
 
-The Azure flow table is built around Azure's `web-app-adds` estate, which runs the Service
-Desk and the AD forest together. AWS has no such example: the Service Desk is in
-`examples/web-app` (and in each ring of `multi-environment-ring-fencing`), the forest in
-`examples/adds`. Every probe is built from the inventory, so a flow whose source or target
-role is absent is simply not generated:
+The flow table is built around the `web-app-adds` estate, which runs the Service Desk and
+the AD forest together, as in the Azure lab. Every probe is built from the inventory, so a
+flow whose source or target role is absent is simply not generated:
 
 | Estate | Flows generated |
 |---|---|
+| `web-app-adds` | the whole table: F1-F3, F5-F10, N1-N6 (F5, F6 and N6 from whichever bastion `bastion_type` builds) |
 | `web-app` | F1-F3, F5 (Linux bastion), F7, F10, N1-N3, N5, N6 |
 | `multi-environment-ring-fencing` | the same, once per ring (F1-F3 stay inside the host's ring) |
 | `adds` | F5 (Windows bastion -> control node), F6, F8, F9, F10, N1, N2, N6 |
-| `custom` | whatever its `linux_hosts` / `windows_hosts` contain |
-
-To exercise the whole table in one estate, build it in `custom` with the Service Desk roles
-(the recipe in section 6b of its tfvars example) plus `dc`, `adc` and `rodc` Windows hosts and both bastions.
 
 ## What each flow test does
 
