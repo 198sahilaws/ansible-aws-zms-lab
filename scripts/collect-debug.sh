@@ -100,7 +100,10 @@ copy() {  # copy <src> [destname]
   elif [ ! -r "$src" ]; then
     printf '  exists but not readable (try sudo): %s\n' "$src" >>"$REPORT"
   else
-    cp -a "$src" "${OUT_DIR}/${dst}" 2>/dev/null \
+    # -L: copy what a symlink points at. /etc/os-release and /etc/resolv.conf
+    # are relative links (../usr/lib/os-release, ../run/systemd/resolve/...),
+    # so `cp -a` put dangling links in the bundle instead of the files.
+    cp -aL "$src" "${OUT_DIR}/${dst}" 2>/dev/null \
       && printf '  collected: %s\n' "$src" >>"$REPORT" \
       || printf '  could not copy: %s\n' "$src" >>"$REPORT"
   fi
@@ -243,8 +246,10 @@ runsh "orchestrate.yml --syntax-check" "cd '${REPO_DIR}' && ansible-playbook orc
 
 # 13) live reachability (default verbosity; credentials are NOT printed)
 section "CONNECTIVITY PROBE (best-effort)"
-runsh "ping Linux (SSH)" "cd '${REPO_DIR}' && timeout 90 ansible os_linux -m ansible.builtin.ping -o 2>&1 | tail -n 50 || echo 'skipped/failed'"
-runsh "ping Windows (WinRM)" "cd '${REPO_DIR}' && timeout 120 ansible os_windows -m ansible.windows.win_ping -o 2>&1 | tail -n 50 || echo 'skipped/failed'"
+# No -o: ansible-core 2.21 deprecates it (and the oneline callback) for removal
+# in 2.23. The default output is a few lines per host, hence tail -n 200.
+runsh "ping Linux (SSH)" "cd '${REPO_DIR}' && timeout 90 ansible os_linux -m ansible.builtin.ping 2>&1 | tail -n 200 || echo 'skipped/failed'"
+runsh "ping Windows (WinRM)" "cd '${REPO_DIR}' && timeout 120 ansible os_windows -m ansible.windows.win_ping 2>&1 | tail -n 200 || echo 'skipped/failed'"
 
 # ----------------------------------------------- redact + package (safety) ---
 # Defense in depth: scrub anything that looks like a token/secret value.

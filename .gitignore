@@ -48,3 +48,8 @@ build/
 dist/
 out/
 *.egg-info/
+
+# Galaxy collections. ansible.cfg sets collections_path = collections, so the
+# control node's bootstrap installs requirements.yml into the repo; they are
+# downloaded artefacts, not source.
+collections/
