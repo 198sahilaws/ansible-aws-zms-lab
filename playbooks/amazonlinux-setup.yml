@@ -30,7 +30,9 @@
       when: ansible_os_family != "RedHat"
 
     # --- Full package update -------------------------------------------------
-    - name: Upgrade all packages
+    # The whole point of this task (tag: update) is a full upgrade, so "latest"
+    # is the intent, not an accident.
+    - name: Upgrade all packages # noqa: package-latest
       ansible.builtin.dnf:
         name: "*"
         state: latest

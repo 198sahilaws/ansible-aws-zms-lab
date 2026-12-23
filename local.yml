@@ -9,4 +9,5 @@
 #
 # local.yml exists only so an accidental `ansible-pull` does not fail with
 # "Could not find or access 'local.yml'"; it just self-converges the control node.
-- import_playbook: bootstrap.yml
+- name: Self-converge the control node
+  import_playbook: bootstrap.yml

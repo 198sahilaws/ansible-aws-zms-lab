@@ -26,8 +26,12 @@
   vars:
     sd_tier: middleware
     # Field-scoped inline lookups — see the note in servicedesk-db.yml.
-    sd_mysql_root_password: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).mysql_root_password | default('', true) }}"
-    sd_db_password_from_secret: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).servicedesk_db_password | default('', true) }}"
+    sd_mysql_root_password: >-
+      {{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region)
+         | from_json).mysql_root_password | default('', true) }}
+    sd_db_password_from_secret: >-
+      {{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region)
+         | from_json).servicedesk_db_password | default('', true) }}
   pre_tasks:
     # The fallback order MUST match servicedesk-db.yml exactly. That play creates
     # the account with whichever password it resolves; this one writes the same

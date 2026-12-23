@@ -37,7 +37,8 @@
     # server installs and runs but is unreachable from other hosts — a silent
     # functional failure that looks like a networking or security-group problem.
     # The AWS security group is the outer control; this opens the host firewall.
-    - name: Detect whether firewalld is active
+    # No module can ASK whether a unit is active without also managing it.
+    - name: Detect whether firewalld is active # noqa: command-instead-of-module
       ansible.builtin.command: systemctl is-active firewalld
       register: rhel_firewalld
       changed_when: false

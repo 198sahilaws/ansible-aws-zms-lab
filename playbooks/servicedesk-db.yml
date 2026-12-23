@@ -25,7 +25,9 @@
     # separate lookups rather than one bound `secret` dict on purpose: binding
     # the whole document would put the SSH private key and every other password
     # in scope for this play, where one -vvv leaks all of them.
-    sd_mysql_root_password: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).mysql_root_password | default('', true) }}"
+    sd_mysql_root_password: >-
+      {{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region)
+         | from_json).mysql_root_password | default('', true) }}
     # The dedicated app password. modules/secrets writes this key from
     # servicedesk_db_password, so it exists in every estate built from this
     # repo's Terraform — but it defaults to "" there, and an unset key resolves
@@ -34,7 +36,9 @@
     # warning below. The account is still NOT root even then (its grant is
     # servicedesk.* only), but it can authenticate AS root, which is the part
     # worth being noisy about.
-    sd_db_password_from_secret: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).servicedesk_db_password | default('', true) }}"
+    sd_db_password_from_secret: >-
+      {{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region)
+         | from_json).servicedesk_db_password | default('', true) }}
   pre_tasks:
     - name: Skip hosts that are not part of the Debian/RedHat/Suse families we handle
       ansible.builtin.meta: end_host

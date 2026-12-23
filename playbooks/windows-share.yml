@@ -44,7 +44,7 @@
         path: "{{ share_path }}"
         state: directory
 
-    - name: Grant NTFS read to {{ share_read_principal }} on the folder
+    - name: Grant NTFS read on the folder to {{ share_read_principal }}
       ansible.windows.win_acl:
         path: "{{ share_path }}"
         user: "{{ share_read_principal }}"
@@ -54,7 +54,7 @@
         inherit: ContainerInherit, ObjectInherit
         propagation: None
 
-    - name: Create/Update the SMB share ({{ share_read_principal }} read-only)
+    - name: Create/Update the SMB share, read-only for {{ share_read_principal }}
       ansible.windows.win_share:
         name: "{{ share_name }}"
         path: "{{ share_path }}"

@@ -17,5 +17,7 @@
 #
 # Safe to delete once nothing refers to it.
 
-- ansible.builtin.import_playbook: servicedesk-middleware.yml
-- ansible.builtin.import_playbook: servicedesk-web.yml
+- name: Service desk middleware tier
+  ansible.builtin.import_playbook: servicedesk-middleware.yml
+- name: Service desk web tier
+  ansible.builtin.import_playbook: servicedesk-web.yml

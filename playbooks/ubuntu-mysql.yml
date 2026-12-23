@@ -78,7 +78,10 @@
         mysql_version_mm: >-
           {{ mysql_server_version.stdout | regex_search('[0-9]+[.][0-9]+') | default('0.0', true) }}
 
-    - name: Restart MySQL so the plugin is loaded
+    # Inline, not a handler: the very next task authenticates root with
+    # mysql_native_password, so the plugin must be loaded BEFORE it runs. A
+    # handler would fire after the play's tasks, too late. Same as Azure.
+    - name: Restart MySQL so the plugin is loaded # noqa: no-handler
       ansible.builtin.service:
         name: mysql
         state: restarted

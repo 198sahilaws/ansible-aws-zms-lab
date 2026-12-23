@@ -33,22 +33,34 @@
 # This uses `raw` to install python3.11 before any Python-dependent task — even
 # fact gathering — is attempted. No-op on a converged host and on estates with
 # no RHEL 8 ("skipping: no hosts matched").
-- import_playbook: playbooks/rhel8-python-bootstrap.yml
+- name: Install a supported Python on RHEL 8 and SLES 15 hosts
+  import_playbook: playbooks/rhel8-python-bootstrap.yml
 
 # --- 1. Baseline on every reachable host ------------------------------------
-- import_playbook: site.yml
+- name: Baseline every reachable host
+  import_playbook: site.yml
 
 # --- 2. Linux role services (independent of Windows/AD) ----------------------
-- import_playbook: playbooks/ubuntu-apache2.yml      # role_web  & distro_ubuntu
-- import_playbook: playbooks/amazonlinux-httpd.yml   # role_web  & distro_amazon
-- import_playbook: playbooks/sles-apache2.yml        # role_web  & distro_sles
-- import_playbook: playbooks/rhel-httpd.yml          # role_web  & distro_rhel
-- import_playbook: playbooks/ubuntu-mysql.yml        # role_db   & distro_ubuntu
-- import_playbook: playbooks/amazonlinux-mysql.yml   # role_db   & distro_amazon
-- import_playbook: playbooks/sles-mariadb.yml        # role_db   & distro_sles
-- import_playbook: playbooks/rhel-mariadb.yml        # role_db   & distro_rhel
-- import_playbook: playbooks/linux-fileshare.yml     # role_fileshare & os_linux
-- import_playbook: playbooks/linux-client.yml        # role_client    & os_linux
+- name: Apache on Ubuntu web hosts              # role_web  & distro_ubuntu
+  import_playbook: playbooks/ubuntu-apache2.yml
+- name: Apache httpd on Amazon Linux web hosts  # role_web  & distro_amazon
+  import_playbook: playbooks/amazonlinux-httpd.yml
+- name: Apache on SLES web hosts                # role_web  & distro_sles
+  import_playbook: playbooks/sles-apache2.yml
+- name: Apache httpd on RHEL web hosts          # role_web  & distro_rhel
+  import_playbook: playbooks/rhel-httpd.yml
+- name: MySQL on Ubuntu db hosts                # role_db   & distro_ubuntu
+  import_playbook: playbooks/ubuntu-mysql.yml
+- name: MariaDB on Amazon Linux db hosts        # role_db   & distro_amazon
+  import_playbook: playbooks/amazonlinux-mysql.yml
+- name: MariaDB on SLES db hosts                # role_db   & distro_sles
+  import_playbook: playbooks/sles-mariadb.yml
+- name: MariaDB on RHEL db hosts                # role_db   & distro_rhel
+  import_playbook: playbooks/rhel-mariadb.yml
+- name: Linux file share hosts                  # role_fileshare & os_linux
+  import_playbook: playbooks/linux-fileshare.yml
+- name: Linux client hosts                      # role_client    & os_linux
+  import_playbook: playbooks/linux-client.yml
 
 # --- 2b. Service desk (Flask + MySQL/MariaDB, examples/web-app, web-app-adds) -
 # db -> middleware -> web -> client, on any Linux distro (role_<tier> & os_linux).
@@ -60,17 +72,29 @@
 # These four must stay in step with the LINUX_PLAYS array in
 # scripts/converge.sh, which is what the ansible-estate timer actually runs.
 # Adding a play here alone means it never runs on a schedule.
-- import_playbook: playbooks/servicedesk-db.yml         # role_db         & os_linux
-- import_playbook: playbooks/servicedesk-middleware.yml # role_middleware & os_linux
-- import_playbook: playbooks/servicedesk-web.yml        # role_web        & os_linux
-- import_playbook: playbooks/servicedesk-client.yml     # role_client     & os_linux
+- name: Service desk database tier              # role_db         & os_linux
+  import_playbook: playbooks/servicedesk-db.yml
+- name: Service desk middleware tier            # role_middleware & os_linux
+  import_playbook: playbooks/servicedesk-middleware.yml
+- name: Service desk web tier                   # role_web        & os_linux
+  import_playbook: playbooks/servicedesk-web.yml
+- name: Service desk traffic client             # role_client     & os_linux
+  import_playbook: playbooks/servicedesk-client.yml
 
 # --- 3. Windows AD chain (forest -> members -> RODC -> services) -------------
-- import_playbook: playbooks/windows-adds.yml        # role_dc
-- import_playbook: playbooks/windows-adc.yml         # role_adc
-- import_playbook: playbooks/windows-domain-join.yml # os_windows (skips DC/ADC/RODC)
-- import_playbook: playbooks/windows-rodc.yml        # role_rodc
-- import_playbook: playbooks/windows-iis.yml         # role_web       & os_windows
-- import_playbook: playbooks/windows-share.yml       # role_fileshare & os_windows
-- import_playbook: playbooks/windows-python.yml      # os_windows
-- import_playbook: playbooks/windows-client.yml      # role_client    & os_windows
+- name: AD forest root domain controller        # role_dc
+  import_playbook: playbooks/windows-adds.yml
+- name: Additional writable domain controller   # role_adc
+  import_playbook: playbooks/windows-adc.yml
+- name: Join Windows members to the domain      # os_windows (skips DC/ADC/RODC)
+  import_playbook: playbooks/windows-domain-join.yml
+- name: Read-only domain controller             # role_rodc
+  import_playbook: playbooks/windows-rodc.yml
+- name: IIS on Windows web hosts                # role_web       & os_windows
+  import_playbook: playbooks/windows-iis.yml
+- name: SMB share on Windows file share hosts   # role_fileshare & os_windows
+  import_playbook: playbooks/windows-share.yml
+- name: Python on Windows hosts                 # os_windows
+  import_playbook: playbooks/windows-python.yml
+- name: Windows client hosts                    # role_client    & os_windows
+  import_playbook: playbooks/windows-client.yml
