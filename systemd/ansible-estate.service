@@ -36,11 +36,9 @@ EnvironmentFile=-/etc/ansible/estate.env
 # ansible-playbook process so ONE failing role cannot abort the whole chain
 # (import_playbook shares a single process and stops at "NO MORE HOSTS LEFT").
 # The runner still exits non-zero if anything failed, so this unit reports failure.
-# Blast-radius controls. RAISED 2026-10-15 from 25% to 50%: max_fail_percentage
-# aborts when the failed share of a batch is GREATER than the percentage, and at
-# this estate's size a 25% batch is two or three hosts, so one failure was
-# always over 20% and MAX_FAIL_PCT never tolerated anything. These must stay in
-# step with the defaults in scripts/converge.sh, which explains the arithmetic.
+# Blast-radius controls: site.yml's Linux play turns these into batches through
+# vars/rolling.yml so that one failed host is always tolerated (see the comment
+# in scripts/converge.sh). These must stay in step with the defaults there.
 Environment=ROLLING_BATCH=50%
 Environment=MAX_FAIL_PCT=20
 ExecStart=/bin/bash /opt/control-repo/scripts/converge.sh

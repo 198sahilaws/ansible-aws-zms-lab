@@ -33,26 +33,26 @@ cd "$REPO_DIR" || { echo "FATAL: cannot cd to $REPO_DIR"; exit 1; }
 
 # Blast-radius controls, overridable from the unit or the environment.
 #
-# RAISED 2026-10-15 from 25% to 50%, and the two numbers have to be read
-# together. `max_fail_percentage` aborts a play when the share of FAILED hosts
-# IN THE CURRENT BATCH is strictly GREATER than the percentage — and `serial`
-# rounds its batch size UP. At this estate's size (os_linux is single digits)
-# a 25% batch is two or three hosts, so one failure is 33-50%, which always
-# exceeds 20 and aborts the play. MAX_FAIL_PCT=20 was therefore decorative:
-# every play behaved as if it were 0, and a single unreachable or broken host
-# stopped the whole batch chain.
+# Read the two together. max_fail_percentage aborts a play when the failed
+# share of the CURRENT BATCH is strictly greater than the percentage, and then
+# stops every remaining batch. Ansible's own serial "50%" rounds DOWN
+# (ansible's pct_to_int: 9 hosts -> 4, 4, 1; 5 hosts -> 2, 2, 1), so on a
+# lab-sized estate one failed host was 25-100% of its batch and ended the
+# Linux baseline for everyone. (An earlier comment here said serial rounds UP
+# and that 50% of nine hosts was a batch of five; it is four.)
 #
-# 50% gives a batch of five on a nine-host group, where one failure is exactly
-# 20% — not greater than 20 — so the play tolerates it and carries on, which is
-# what the pairing was always meant to express.
+# site.yml's Linux play therefore no longer uses these two values raw. It
+# loads vars/rolling.yml, which turns them into even batches of at least two
+# hosts and raises the threshold just enough that ONE failure in a batch is
+# always tolerated; two or more still stop the play. Ten or more hosts at 50%
+# get exactly the 20% asked for here. Same as the Azure lab.
 #
-# Two things to keep in mind before tuning this again:
-#   * The tolerance is a floor, not a guarantee. On a group small enough that
-#     50% is under five hosts (the five-host Windows pool in deployments/adds)
-#     one failure is still over 20% and the play still aborts. That is accepted
-#     — the Windows chain is the AD chain, and a failed DC SHOULD stop it.
-#   * Raising the batch widens the blast radius of a bad change in exchange.
-#     The ceiling on that is deliberate: this never goes to 100%.
+# The Windows baseline play still uses the raw values, so the five-host
+# Windows pool in deployments/adds still aborts on a single failure; that is
+# accepted, because the Windows chain is the AD chain.
+#
+# Raising the batch widens the blast radius of a bad change in exchange; the
+# ceiling on that is deliberate: this never goes to 100%.
 #
 # ansible-estate.service sets both of these as Environment= and the values
 # there must stay in step with these defaults.

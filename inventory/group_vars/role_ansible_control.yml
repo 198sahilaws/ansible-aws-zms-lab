@@ -1,0 +1,17 @@
+---
+# Login user for the Ansible control node (group role_ansible_control, from
+# the Role=ansible-control tag; the inventory plugin turns the hyphen into an
+# underscore). Same file as in the Azure lab (zms-azure-ansible-lab).
+#
+# The control node is tagged OS=linux but has no Distro tag, so it joins
+# os_linux (site.yml's Linux baseline converges it, over SSH to its own private
+# IP with the estate key) while no distro_*.yml sets its ansible_user. Without
+# this file ssh would use whichever account ran Ansible: ubuntu under the
+# systemd timers (fine), but root under sudo, e.g.
+# `sudo scripts/collect-debug.sh`, which then fails with
+# 'Please login as the user "ubuntu" rather than the user "root"'.
+#
+# Must equal the control node's login user in Terraform (modules/ansible-control
+# launches the Ubuntu AMI, whose user is ubuntu), and the User= of the
+# ansible-*.service units.
+ansible_user: ubuntu

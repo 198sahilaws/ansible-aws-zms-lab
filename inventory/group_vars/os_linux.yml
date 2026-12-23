@@ -12,9 +12,12 @@ ansible_become_method: sudo
 # Amazon Linux hosts failed with publickey). With ansible_user defined ONLY in
 # the distro groups, the correct user always wins — no priority needed.
 #
-# Fallback for a Linux host with NO Distro tag (should not happen; Terraform tags
-# every VM): uncomment to default such hosts to ubuntu.
-# ansible_user: ubuntu
+# The ONE Linux host with no Distro tag is the Ansible control node (Role=
+# ansible-control, OS=linux -- the same tags as in the Azure lab). It joins
+# os_linux, so site.yml's baseline converges it too, connecting to itself over
+# SSH by private IP. Its login user is set in group_vars/role_ansible_control.yml,
+# not here: a fallback in os_linux would collide with the distro groups as
+# described above.
 
 # --- Private subnets / bastion (optional) ---------------------------------
 # If the control node cannot route directly to managed hosts, tunnel SSH

@@ -6,7 +6,7 @@
 # windows-adds.yml runs microsoft.ad.domain, which CREATES a forest, against
 # every host in role_dc. Tagging two instances Role=dc therefore does not give
 # you two domain controllers — it gives you two hosts each trying to build
-# alcor.co.in independently. A second writable DC has to be PROMOTED into the
+# the forest independently. A second writable DC has to be PROMOTED into the
 # forest that already exists, which is what microsoft.ad.domain_controller does.
 #
 # This is the same shape as windows-rodc.yml, with read_only omitted (the module
@@ -24,7 +24,8 @@
   ignore_unreachable: true # a down/unsynced Windows host must not abort the converge
   gather_facts: true
   vars:
-    ad_domain_name: alcor.co.in
+    # ad_domain_name / ad_domain_netbios come from inventory/group_vars/os_windows.yml
+    # (the ADDomain / ADNetBIOS tags), not from play vars, which would outrank them.
     # Forest-root DC private IP, auto-discovered from the inventory (the role_dc
     # group; its inventory hostname IS the private IP).
     #

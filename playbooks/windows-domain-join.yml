@@ -1,5 +1,6 @@
 ---
-# Join Windows machines to the AD domain alcor.co.in.
+# Join Windows machines to the AD domain: ad_domain_name from
+# inventory/group_vars/os_windows.yml (the ADDomain tag), else alcor.co.in.
 #
 #   ansible-playbook playbooks/windows-domain-join.yml                 # all os_windows (except DCs)
 #   ansible-playbook playbooks/windows-domain-join.yml --limit win-app01
@@ -11,12 +12,13 @@
 # domain_join_password — an account with rights to add computers to the domain.
 # Set them via terraform.tfvars (var.domain_join_username / _password).
 
-- name: Join Windows hosts to AD domain alcor.co.in
+- name: Join Windows hosts to the AD domain
   hosts: "{{ target | default('os_windows') }}"
   ignore_unreachable: true   # a down/unsynced Windows host must not abort the converge
   gather_facts: true
   vars:
-    ad_domain_name: alcor.co.in
+    # ad_domain_name / ad_domain_netbios come from inventory/group_vars/os_windows.yml
+    # (the ADDomain / ADNetBIOS tags), not from play vars, which would outrank them.
     # DC private IP, auto-discovered from the inventory (role_dc group; its
     # inventory hostname IS the private IP). Required: AD join resolves the domain
     # via SRV records (_ldap._tcp.dc._msdcs.<domain>) that only the DC's own DNS

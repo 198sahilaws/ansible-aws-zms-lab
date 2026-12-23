@@ -1,6 +1,8 @@
 ---
 # Promote a Windows Server to the FIRST domain controller of a NEW forest.
-# Root domain: alcor.co.in
+# Root domain: ad_domain_name from inventory/group_vars/os_windows.yml -- the
+# ADDomain tag Terraform sets (deployments/adds, deployments/custom), else
+# alcor.co.in.
 #
 #   ansible-playbook playbooks/windows-adds.yml
 #   ansible-playbook playbooks/windows-adds.yml --limit win-dc01
@@ -10,13 +12,13 @@
 # from AWS Secrets Manager at run time — never stored in Git. The module marks
 # safe_mode_password as no_log automatically.
 
-- name: Build new AD forest (alcor.co.in)
+- name: Build a new AD forest
   hosts: "{{ target | default('role_dc') }}"
   ignore_unreachable: true   # a down/unsynced Windows host must not abort the converge
   gather_facts: true
   vars:
-    ad_domain_name: alcor.co.in
-    ad_domain_netbios: ALCOR
+    # ad_domain_name / ad_domain_netbios come from inventory/group_vars/os_windows.yml
+    # (the ADDomain / ADNetBIOS tags), not from play vars, which would outrank them.
     # DSRM / safe-mode password from the single consolidated secret, key
     # dsrm_password. Resolved field-scoped inline (see group_vars/all.yml note).
     dsrm_password: "{{ (lookup('amazon.aws.aws_secret', ansible_secret_name, region=aws_region) | from_json).dsrm_password }}"
@@ -24,7 +26,7 @@
     # GUARD THE CARDINALITY FIRST.
     # This play promotes its target to the first DC of a NEW forest. Run it
     # against two hosts and you get two SEPARATE forests that both answer to
-    # alcor.co.in — same name, no trust, no replication — and the domain joins
+    # the forest name — same name, no trust, no replication — and the domain joins
     # that follow land on whichever one DNS happens to return. Nothing later in
     # the play detects that; it is only visible weeks on, as "intermittent"
     # authentication failures.

@@ -15,7 +15,7 @@ because no host in this deployment carries those tags.
 
 | Role | Tag intersection | What runs on it |
 |---|---|---|
-| Control node | management subnet, not in `os_linux` | `/opt/control-repo`, two systemd timers, Ansible |
+| Control node | management subnet; in `os_linux` and `role_ansible_control` (tags OS=linux, Role=ansible-control), no `distro_*` group | `/opt/control-repo`, two systemd timers, Ansible |
 | Bastion | `role_bastion` | SSH jump host / SSM target |
 | Web | `role_web` ∩ `distro_ubuntu` | `apache2` on 80, `servicedesk` (gunicorn) on **8090** — HTML only |
 | Middleware | `role_middleware` ∩ `distro_ubuntu` | `servicedesk` (gunicorn) on **8091** — all SQL, holds the DB password |

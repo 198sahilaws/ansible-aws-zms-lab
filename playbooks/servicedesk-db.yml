@@ -39,6 +39,17 @@
       ansible.builtin.meta: end_host
       when: ansible_facts['os_family'] not in ['Debian', 'RedHat', 'Suse']
 
+    # An estate with NO middleware host is not running the service desk -- or its
+    # middleware is stopped, which removes it from the inventory (the inventory
+    # lists running instances only). Either way, leave the database and its
+    # existing grant alone. Previously this case fell through to a guessed
+    # '10.0.0.%' grant, and the role then DELETED the real middleware grant, so
+    # stopping the middleware for a demo broke the app until the next converge
+    # after it came back. Same rule as the Azure lab.
+    - name: Skip estates that do not run the service desk
+      ansible.builtin.meta: end_host
+      when: (groups[sd_middleware_group] | default([])) | length == 0
+
     - name: Assert a database password is available
       ansible.builtin.assert:
         that:
@@ -50,6 +61,29 @@
           deployments/multi-environment-ring-fencing) and re-apply, then
           converge again.
       no_log: true
+
+    # Not a secret, so outside the no_log below: when it is empty the reason has
+    # to be visible.
+    - name: Resolve the middleware host this database serves
+      ansible.builtin.set_fact:
+        sd_db_middleware_host: >-
+          {{ (groups[sd_middleware_group] | default([]))
+             | intersect(groups[sd_middleware_distro_group] | default([]))
+             | intersect(sd_ring_peers)
+             | first | default('', true) }}
+
+    - name: Fail when no middleware host matches this database host
+      # No guessed grant. The old fallback, '10.0.0.%', is a real subnet in the
+      # custom deployment (10.0.0.0/16): the public subnet the bastion sits in.
+      # Failing here leaves the existing grant untouched. Same as the Azure lab.
+      ansible.builtin.fail:
+        msg: >-
+          {{ inventory_hostname }} would serve the service desk, but no host is in
+          both '{{ sd_middleware_group }}' and '{{ sd_middleware_distro_group }}'
+          {{ ('within ring ' ~ sd_ring_group) if sd_ring_group | length > 0 else '' }}.
+          Check the Role/Distro (and AppEnv) tags with `ansible-inventory --graph`,
+          or pass -e target=... to limit this play.
+      when: sd_db_middleware_host | length == 0
 
     - name: Resolve the effective application password and client pattern
       ansible.builtin.set_fact:
@@ -79,12 +113,7 @@
         # explanation in vars/servicedesk.yml. Without it a three-ring estate
         # would derive every ring's grant from whichever middleware host sorted
         # first, and two of the three grants would be for the wrong subnet.
-        sd_db_client_pattern: >-
-          {{ ((groups[sd_middleware_group] | default([]))
-              | intersect(groups[sd_middleware_distro_group] | default([]))
-              | intersect(sd_ring_peers)
-              | first
-              | default('10.0.0.0', true)).split('.')[0:3] | join('.') }}.%
+        sd_db_client_pattern: "{{ sd_db_middleware_host.split('.')[0:3] | join('.') }}.%"
       no_log: true
 
     - name: Warn when the app account is being given the MySQL root password
@@ -105,8 +134,7 @@
     - name: Show which subnet the grant will admit
       # Deliberately outside the no_log above: the pattern is not a secret and
       # it is the single most useful thing to see when the middleware cannot
-      # connect. An unexpectedly wide pattern here (10.0.0.% from the fallback)
-      # means the middleware host was not in the inventory when this ran.
+      # connect.
       ansible.builtin.debug:
         msg: >-
           {{ inventory_hostname }}: granting '{{ sd_db_user }}'@'{{ sd_db_client_pattern }}'

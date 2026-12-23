@@ -4,10 +4,6 @@ exclude_paths:
   - collections/
   - .github/
   - .cache/
-  # deploy/ansible-control-cloud-init.yaml is a Terraform TEMPLATE, not an
-  # Ansible file: it contains ${...} interpolations that are substituted at
-  # apply time, so linting it as YAML/Ansible is meaningless and noisy.
-  - deploy/
 
 skip_list:
   # Role variables here are deliberately NOT prefixed with the role name.

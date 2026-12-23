@@ -34,7 +34,14 @@ populated secrets.
 
 > Inventory groups are keyed off tags: the `OS` tag produces `os_linux` /
 > `os_windows`, which `group_vars` of the same name target for connection
-> settings. `Role` → `role_*`, `Environment` → `env_*`.
+> settings. `Distro` → `distro_*`, `OSVersion` → `osver_*`, `Role` → `role_*`,
+> `Environment` → `env_*`, `AppEnv` → `appenv_*`. The tag contract (keys, values
+> and which host carries which) is identical to the Azure lab
+> (zms-azure-ansible-lab), so the same group names and `group_vars` files exist
+> on both sides: the control node (`OS=linux`, `Role=ansible-control`) is in
+> `os_linux` and gets its login user from `role_ansible_control.yml`; Windows
+> hosts read the forest from the `ADDomain` / `ADNetBIOS` tags; `osver_8` and
+> `osver_15` pin a newer Python on RHEL 8 and SLES 15.
 
 ## Setup
 
@@ -151,12 +158,12 @@ inventory are picked up.
 
 | Playbook | Default target | What it does |
 |---|---|---|
-| `playbooks/windows-adds.yml` | `role_dc` | Installs AD DS and builds a **new forest** `alcor.co.in` (NetBIOS `ALCOR`). DSRM password from Secrets Manager (`ansible-control/adds-dsrm-password`). |
+| `playbooks/windows-adds.yml` | `role_dc` | Installs AD DS and builds a **new forest** named by the `ADDomain` / `ADNetBIOS` instance tags (default `alcor.co.in` / `ALCOR`; see `inventory/group_vars/os_windows.yml`). DSRM password from Secrets Manager (`ansible-control/adds-dsrm-password`). |
 | `playbooks/windows-adc.yml` | `role_adc` | Joins the domain then promotes an **additional WRITABLE DC** into the existing forest (`microsoft.ad.domain_controller`, `read_only` unset). Run after `windows-adds.yml`, before `windows-rodc.yml`. **Do not tag a second host `Role=dc`** — `windows-adds.yml` CREATES a forest on every `role_dc` host, so that builds two forests instead of one. |
 | `playbooks/windows-iis.yml` | `role_web` | Enables IIS (`Web-Server` + mgmt console) and starts `W3SVC`. Override `iis_features` for extras. |
 | `playbooks/windows-share.yml` | `role_fileshare` | Creates an SMB share, **Everyone read-only** (share + NTFS). Override `share_name` / `share_path`. |
 | `playbooks/windows-python.yml` | `os_windows` | Installs `python3` from the internal Chocolatey source. Pin with `-e python_version=3.12.4`. |
-| `playbooks/windows-domain-join.yml` | `os_windows` | Joins hosts to **alcor.co.in** via `microsoft.ad.membership` (skips `role_dc`, `role_adc` and `role_rodc` — those are promoted by their own playbooks, which member-join first). Join creds from Secrets Manager (`ansible-control/domain-join-credential`, JSON username/password). Set `domain_dns_server` if VPC DNS isn't the DC. |
+| `playbooks/windows-domain-join.yml` | `os_windows` | Joins hosts to the `ADDomain`-tagged forest (default **alcor.co.in**) via `microsoft.ad.membership` (skips `role_dc`, `role_adc` and `role_rodc` — those are promoted by their own playbooks, which member-join first). Join creds from Secrets Manager (`ansible-control/domain-join-credential`, JSON username/password). Set `domain_dns_server` if VPC DNS isn't the DC. |
 | `playbooks/windows-rodc.yml` | `role_rodc` | Joins the domain then promotes a **read-only DC** (`microsoft.ad.domain_controller`, `read_only: true`). Run after `windows-adds.yml`. |
 | `playbooks/windows-reset-admin.yml` | `os_windows` | **Recovery tool.** Re-syncs the local admin (`winrm_username`) password to the secret when WinRM auth is rejected (password drift). Enforces the password (reports `changed` every run); **not** in `orchestrate.yml`. Drift case: connect with the currently-working password via `-e ansible_user=... -e ansible_password=...`. |
 
@@ -342,4 +349,7 @@ tail -n 20 /var/log/ansible/converge-failures.log   # empty = no failures
 grep -c 'failed=[1-9]' /var/log/ansible/ansible.log  # any run with a failed host
 ```
 
-The cloud-init in `deploy/` creates `/var/log/ansible` (ubuntu-owned) at build time.
+The control node's cloud-init (Terraform repo, `modules/ansible-control/cloud-init.yaml`)
+creates `/var/log/ansible` (ubuntu-owned) at build time. It is the only control-node
+cloud-init; the old copy that lived in `deploy/` here was removed because following it
+dropped `ANSIBLE_ESTATE` and widened the inventory to every estate in the region.
