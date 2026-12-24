@@ -27,7 +27,7 @@
   tasks:
     - name: Skip non-RedHat-family hosts
       ansible.builtin.meta: end_host
-      when: ansible_os_family != "RedHat"
+      when: ansible_facts['os_family'] != "RedHat"
 
     # --- Full package update -------------------------------------------------
     # The whole point of this task (tag: update) is a full upgrade, so "latest"
