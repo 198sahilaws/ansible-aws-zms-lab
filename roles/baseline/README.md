@@ -16,8 +16,8 @@ See `defaults/main.yml`. Common overrides:
 
 | Variable | Default | Notes |
 |---|---|---|
-| `baseline_timezone` | `Asia/Kolkata` | Linux timezone (IST) |
-| `baseline_windows_timezone` | `India Standard Time` | Windows timezone id (IST) |
+| `baseline_timezone` | `Etc/UTC` | Linux timezone (UTC) |
+| `baseline_windows_timezone` | `UTC` | Windows timezone id (UTC) |
 | `baseline_linux_packages` | `[htop, curl, vim]` | apt/dnf packages |
 | `baseline_windows_packages` | `[7zip]` | Chocolatey packages (signed) |
 | `baseline_chrony_service` | auto: `chronyd` (RedHat) / `chrony` (Debian) | override per host/group if needed |

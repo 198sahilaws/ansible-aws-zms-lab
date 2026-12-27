@@ -1037,8 +1037,8 @@ staged PowerShell can fail.
 ### `roles/baseline/defaults/main.yml`
 
 ```yaml
-baseline_timezone: Asia/Kolkata          # Indian Standard Time (IST)
-baseline_windows_timezone: India Standard Time
+baseline_timezone: Etc/UTC
+baseline_windows_timezone: UTC
 baseline_manage_timesync: true
 baseline_chrony_service: chrony     # 'chronyd' on RHEL/Rocky
 baseline_linux_packages:
