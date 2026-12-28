@@ -31,11 +31,24 @@
       ansible.builtin.meta: end_host
       when: winrm_probe.failed | default(false) or winrm_probe.unreachable | default(false)
 
+    # The community feed rate-limits by source address, and every Windows host
+    # in an estate reaches it through the same NAT gateway. On a fresh build
+    # they all pull python3 and its dependencies at once: the adds estate's
+    # first two converges (24 Dec 2026) failed on all five hosts with
+    # "429 (Too Many Requests)" while downloading vcredist140, and only the
+    # third run installed Python. Two hosts at a time halves the burst, and the
+    # retries ride out the rest (up to 8 minutes per host). Once Python is
+    # installed this is a quick check, so the throttle costs a few seconds.
     - name: Install Python from the public Chocolatey community feed
       chocolatey.chocolatey.win_chocolatey:
         name: "{{ python_package }}"
         version: "{{ python_version | default(omit, true) }}"
         state: present
+      throttle: 2
+      register: python_install
+      until: python_install is succeeded
+      retries: 4
+      delay: 120
 
     - name: Verify Python is on PATH
       ansible.windows.win_command: python --version
