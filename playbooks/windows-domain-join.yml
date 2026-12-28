@@ -68,9 +68,25 @@
       {{ domain_join_password_secret if domain_join_user_secret | length > 0
          else domain_admin_account_password }}
   tasks:
-    - name: Skip hosts that could not be reached (no facts gathered = unreachable)
+    # Ask the host, don't infer from facts. The old guard ended the host when
+    # `ansible_facts | length == 0`, but ansible.cfg uses gathering = smart with
+    # a one-hour fact cache: a host that answered within the last hour still has
+    # facts after it goes down, so the guard never fired and the play failed on
+    # the first real task instead of skipping cleanly. A live WinRM probe is
+    # right whatever the cache holds (same guard as windows-share.yml).
+    # `ignore_errors`, NOT `failed_when: false`: the latter REWRITES
+    # winrm_probe.failed to False, so a host that answered but rejected the
+    # credentials would pass the guard. Play-level ignore_unreachable lets an
+    # unreachable probe continue to the guard.
+    - name: Probe WinRM reachability
+      ansible.windows.win_ping:
+      register: winrm_probe
+      ignore_errors: true
+      changed_when: false
+
+    - name: Skip hosts that are not reachable over WinRM
       ansible.builtin.meta: end_host
-      when: ansible_facts | length == 0
+      when: winrm_probe.failed | default(false) or winrm_probe.unreachable | default(false)
 
     - name: Assert domain-join credentials are present in the consolidated secret
       ansible.builtin.assert:

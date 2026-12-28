@@ -1,7 +1,11 @@
 ---
 # Defaults for the baseline role. Override per group/host as needed.
-baseline_timezone: Asia/Kolkata          # Indian Standard Time (IST, UTC+5:30)
-baseline_windows_timezone: India Standard Time
+# Every lab host runs on UTC (decided 2026-12-27; previously Asia/Kolkata, IST).
+# One zone for the whole estate keeps logs, flow records and ticket timestamps
+# comparable across hosts and with AWS, whose own timestamps are UTC.
+baseline_timezone: Etc/UTC
+# Windows time zone ID for UTC ("Coordinated Universal Time", no DST).
+baseline_windows_timezone: UTC
 
 baseline_manage_timesync: true
 # chrony's service unit is named 'chronyd' on the RedHat family (Amazon Linux,
