@@ -14,8 +14,24 @@ WorkingDirectory=/opt/control-repo
 # that file. The script tolerates unset vars; a hard dependency on the file is
 # a deadlock, not a safety check.
 EnvironmentFile=-/etc/ansible/estate.env
+# Hand the checkout back to the service user before anything else runs. Every
+# file under /opt/control-repo must belong to ubuntu, but anything run as root
+# in it can take files over: a root `git status` rewrites .git/index as
+# root:root 0600, and from then on every git command here fails with
+#   fatal: .git/index: index file open failed: Permission denied
+# That cost the webapp control node four days (24-28 Dec 2026) of failed
+# self-converges on an old commit. '+' runs this one line as root; '-' stops a
+# failure here from blocking the run, which then reports the real error itself.
+# `! -user` touches only strays, so a clean tree costs one directory walk.
+ExecStartPre=-+/usr/bin/find /opt/control-repo ! -user ubuntu -exec chown -h ubuntu:ubuntu {} +
 # Invoke via /bin/bash so a lost execute bit (e.g. after a fresh git clone on a
 # filesystem that dropped the mode) can't cause a systemd 203/EXEC failure.
 ExecStart=/bin/bash /opt/control-repo/scripts/reconverge.sh
+# reconverge.sh exits 75 when an estate converge holds the run lock and it skips
+# its tick. That is not a failure, but it is not a refresh either: before this,
+# a skip exited 0 and notify-result.sh logged it as result=success, so a node
+# whose every real refresh was failing still showed a "success" each hour.
+# 75 counts as success to systemd; notify-result.sh logs it as result=skipped.
+SuccessExitStatus=75
 # Record result to /var/log/ansible and alert on failure.
 ExecStopPost=/bin/bash /opt/control-repo/scripts/notify-result.sh bootstrap

@@ -34,13 +34,30 @@ if [ -z "${ZMS_ANSIBLE_LOCKED:-}" ]; then
   rc=0
   flock -o -n -E 75 "$LOCK_FILE" /bin/bash "$SELF" "$@" || rc=$?
   if [ "$rc" -eq 75 ]; then
+    # Exit 75, not 0. The unit lists 75 in SuccessExitStatus, so systemd still
+    # treats a skip as success, but notify-result.sh can now log it as
+    # result=skipped instead of result=success. With exit 0, a node whose every
+    # real refresh failed still logged a "success" whenever an estate run
+    # overlapped, which made a four-day outage look intermittent.
     echo "An estate converge holds $LOCK_FILE; skipping this repo refresh. The next ansible-bootstrap.timer tick runs it."
-    exit 0
+    exit 75
   fi
   exit "$rc"
 fi
 
 cd "${REPO_DIR}"
+
+# Every git command below needs to read and rewrite .git/index. If something run
+# as root has taken it over (a root `git status` rewrites it as root:root 0600),
+# git dies with only "fatal: .git/index: index file open failed: Permission
+# denied". Under the timer, ansible-bootstrap.service's ExecStartPre hands the
+# tree back to ubuntu before this script starts; this catches a manual run and
+# says what to do. Root passes -r/-w on anything, so a root run is not stopped.
+if [ -e .git/index ] && { [ ! -r .git/index ] || [ ! -w .git/index ]; }; then
+  echo "FATAL: $(id -un) cannot read or write ${REPO_DIR}/.git/index ($(stat -c '%U:%G %a' .git/index)). Something ran git here as another user." >&2
+  echo "  Fix: sudo chown -R ubuntu:ubuntu ${REPO_DIR}   (the next ansible-bootstrap.timer tick also does this)" >&2
+  exit 1
+fi
 
 # The control node's bootstrap runs `chmod +x /opt/control-repo/scripts/*.sh`
 # after cloning. Those files are 100644 in the repo, so the chmod flips them to

@@ -309,7 +309,14 @@ sudo /opt/control-repo/scripts/collect-debug.sh
 It is read-only, redacts secrets on the way out, and writes a tarball to `/tmp`.
 It sets `ANSIBLE_CACHE_PLUGIN=memory` so that running it under `sudo` does not
 take ownership of `/var/tmp/ansible_facts` and silently disable fact caching for
-the `ubuntu` service user afterwards.
+the `ubuntu` service user afterwards. For the same reason it runs
+`git --no-optional-locks status` and sets `PYTHONDONTWRITEBYTECODE=1`: a plain
+`git status` as root rewrote `.git/index` as `root:root 0600`, and from then on
+every `ansible-bootstrap` run failed (webapp control node, 24–28 Dec 2026).
+
+Run git in `/opt/control-repo` as `ubuntu`, never with `sudo`. If something
+does leave root-owned files there, both units' `ExecStartPre` hands them back to
+`ubuntu` at the next timer tick.
 
 ---
 
@@ -768,6 +775,8 @@ ansible-playbook playbooks/linux-client.yml
 | `ERROR 1045 ... 'sdapp'@'localhost'` | The grant is `sdapp`@`10.%` — connect over TCP to the host's own IP, not the socket | §5 authentication |
 | No `SD_DB_PASSWORD` in the web host's env file | Correct and deliberate — the web tier holds no credentials | §3 |
 | The service desk deploys twice per converge | `servicedesk-app.yml` listed alongside the two real plays; it is an alias that imports both | `scripts/converge.sh` |
+| `ansible-bootstrap` fails every tick with `fatal: .git/index: index file open failed: Permission denied` | Something ran git in `/opt/control-repo` as root; `.git/index` is now `root:root 0600` | Fixed by the units' `ExecStartPre` at the next tick. On a node whose installed units predate that, once: `sudo chown -R ubuntu:ubuntu /opt/control-repo && sudo systemctl start ansible-bootstrap.service` |
+| `converge-status.log` shows `bootstrap result=skipped exit=75` | An estate converge held the run lock, so the bootstrap tick skipped its repo refresh | Normal now and then. If there is no `bootstrap result=success` between them, check `converge-failures.log` |
 | Ansible warns the jsonfile cache is not writable | `/var/tmp/ansible_facts` owned by root after a `sudo` run; units run as `ubuntu` | `sudo chown -R ubuntu:ubuntu /var/tmp/ansible_facts` |
 | `converge-status.log` does not exist | `/var/log/ansible` missing; `notify-result.sh` runs as `ubuntu` and cannot create it | `sudo install -d -o ubuntu -g ubuntu -m 0755 /var/log/ansible` |
 | Timer fires but nothing changes on the estate | You are looking at `ansible-bootstrap` (self-converge only), not `ansible-estate` | §1 |
