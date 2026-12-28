@@ -53,6 +53,34 @@
         mode: "0600"
       no_log: true
 
+    # The ansible-* units reach /etc/systemd/system only once, when the control
+    # node's cloud-init copies them from this repo. Without this task a change
+    # under systemd/ reaches nodes built after it and no others, which is how a
+    # unit fix gets merged and the running node keeps the bug. Keep them in step
+    # on every bootstrap. Terraform's cadence drop-ins live in *.timer.d/ and are
+    # separate files, so they are untouched. Timers are NOT restarted: a reload
+    # is enough for the next trigger to use the new definition, and restarting a
+    # timer from inside the service it triggers would reset its schedule.
+    - name: Keep the installed Ansible systemd units in step with the repo
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/systemd/{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - ansible-bootstrap.service
+        - ansible-bootstrap.timer
+        - ansible-estate.service
+        - ansible-estate.timer
+      notify: Reload systemd after an Ansible unit changed
+
+    # Reload now, not at the end of the play. A handler left to the end never
+    # runs if a later task fails (a galaxy outage, say), and the next bootstrap
+    # finds the files already in place, reports no change, and never reloads.
+    - name: Apply a changed unit before anything else can fail
+      ansible.builtin.meta: flush_handlers
+
     - name: Install required collections
       # Use the ansible-galaxy CLI directly so this does not depend on
       # community.general already being installed — that is one of the very
@@ -70,3 +98,8 @@
         chdir: "{{ playbook_dir }}"
       changed_when: false
       become: false
+
+  handlers:
+    - name: Reload systemd after an Ansible unit changed
+      ansible.builtin.systemd_service:
+        daemon_reload: true

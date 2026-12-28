@@ -42,6 +42,12 @@ mkdir -p "$OUT_DIR"
 # Disable the shared log so collection stays read-only and avoids the
 # not-writeable warning.
 export PATH="/usr/local/bin:/usr/bin:${PATH}"
+# The syntax checks and connectivity probes below import Python from the repo's
+# collections/ tree. Run as root, Python would drop root-owned __pycache__
+# directories in there, and a later `ansible-galaxy collection install
+# --upgrade` as ubuntu cannot delete them. Same rule as the git note in
+# section 12: this script must leave the checkout exactly as it found it.
+export PYTHONDONTWRITEBYTECODE=1
 export ANSIBLE_LOG_PATH="${OUT_DIR}/ansible-collect.log"
 
 # Collecting a bundle must not change the node it is inspecting.
@@ -240,7 +246,15 @@ done
 
 # 12) control repo state + syntax check
 section "CONTROL REPO"
-runsh "git log/status" "cd '${REPO_DIR}' && git -c safe.directory='${REPO_DIR}' log --oneline -n 5 2>&1; echo '---'; git -c safe.directory='${REPO_DIR}' status -s 2>&1"
+# --no-optional-locks: a plain `git status` refreshes and REWRITES .git/index
+# whenever file stat data has changed. Run as root under the umask 077 above,
+# that left .git/index owned by root with mode 0600, and from then on every git
+# command the ubuntu service user ran failed with
+#   fatal: .git/index: index file open failed: Permission denied
+# so ansible-bootstrap.service failed every tick and the node stopped pulling
+# the repo (webapp control node, 24-28 Dec 2026). This flag makes status
+# read-only. Collecting a bundle must never change the thing it is reporting on.
+runsh "git log/status" "cd '${REPO_DIR}' && git -c safe.directory='${REPO_DIR}' log --oneline -n 5 2>&1; echo '---'; git --no-optional-locks -c safe.directory='${REPO_DIR}' status -s 2>&1"
 runsh "site.yml --syntax-check" "cd '${REPO_DIR}' && ansible-playbook site.yml --syntax-check 2>&1 | tail -n 40"
 runsh "orchestrate.yml --syntax-check" "cd '${REPO_DIR}' && ansible-playbook orchestrate.yml --syntax-check 2>&1 | tail -n 40"
 

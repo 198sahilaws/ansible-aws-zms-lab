@@ -32,6 +32,17 @@ WorkingDirectory=/opt/control-repo
 # whose cloud-init was interrupted — so the converge that would surface the
 # problem never runs. converge.sh handles unset vars.
 EnvironmentFile=-/etc/ansible/estate.env
+# Hand the checkout back to the service user before anything else runs. Every
+# file under /opt/control-repo must belong to ubuntu, but anything run as root
+# in it can take files over: a root `git status` rewrites .git/index as
+# root:root 0600, and from then on every git command here fails with
+#   fatal: .git/index: index file open failed: Permission denied
+# That cost the webapp control node four days (24-28 Dec 2026) of failed
+# self-converges on an old commit. converge.sh needs it too: its run lock lives
+# in .git, and a root-owned 0600 lock file would stop every converge. '+' runs this one line as root; '-' stops a
+# failure here from blocking the run, which then reports the real error itself.
+# `! -user` touches only strays, so a clean tree costs one directory walk.
+ExecStartPre=-+/usr/bin/find /opt/control-repo ! -user ubuntu -exec chown -h ubuntu:ubuntu {} +
 # Full estate convergence via the runner, which executes each playbook as its own
 # ansible-playbook process so ONE failing role cannot abort the whole chain
 # (import_playbook shares a single process and stops at "NO MORE HOSTS LEFT").

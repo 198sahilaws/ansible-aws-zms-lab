@@ -423,6 +423,10 @@ Every `ansible-playbook` run appends to **`/var/log/ansible/ansible.log`**
 `scripts/notify-result.sh` as an `ExecStopPost` hook, which records each converge:
 
 - `/var/log/ansible/converge-status.log` — one line per run (`result=success/…`).
+  `result=skipped exit=75` is a bootstrap tick that stood aside because an estate
+  converge held the run lock: not a failure, but not a repo refresh either. A run
+  of `skipped` lines with no `success` between them means the self-converge has
+  not really run.
 - `/var/log/ansible/converge-failures.log` — failures only; point a CloudWatch
   Logs agent or a cron alarm at this single file.
 

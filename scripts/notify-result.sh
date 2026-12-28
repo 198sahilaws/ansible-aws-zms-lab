@@ -13,10 +13,19 @@ STATUS="${EXIT_STATUS:-?}"            # systemd: numeric exit status
 TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 HOST="$(hostname)"
 
+# reconverge.sh exits 75 when an estate converge holds the run lock and it
+# skips its tick, and ansible-bootstrap.service lists 75 in SuccessExitStatus.
+# systemd reports that as success; record it as what it is. A skip did not
+# refresh the repo, so counting it as a success hid a bootstrap that had not
+# really succeeded for days. It is not a failure either: no failure line, no alert.
+if [ "$RESULT" = "success" ] && [ "$STATUS" = "75" ]; then
+  RESULT="skipped"
+fi
+
 mkdir -p "$LOG_DIR" 2>/dev/null || true
 echo "$TS ${LABEL} result=${RESULT} exit=${STATUS} host=${HOST}" >> "$LOG_DIR/converge-status.log" 2>/dev/null || true
 
-if [ "$RESULT" != "success" ]; then
+if [ "$RESULT" != "success" ] && [ "$RESULT" != "skipped" ]; then
   echo "$TS ${LABEL} FAILED (exit=${STATUS}) — inspect: journalctl -u ansible-${LABEL}.service" \
     >> "$LOG_DIR/converge-failures.log" 2>/dev/null || true
 
