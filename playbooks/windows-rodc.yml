@@ -115,8 +115,14 @@
     # converge on every promoted DC (adds estate, 24-28 Dec 2026: 103 runs out
     # of 103), with an hourly DNS rewrite and cache flush.
     # windows_domain_role is "Backup domain controller" for an additional DC and
-    # an RODC alike. With the one-hour fact cache, the converge right after
-    # promotion may still see "Member server" and run this once more; harmless.
+    # an RODC alike. It is read live by the task below, not taken from the fact
+    # cache: cached Windows facts went five days without a refresh (24-29 Dec
+    # 2026, see the note in scripts/converge.sh), so this guard kept seeing the
+    # pre-promotion "Member server" and the DNS step kept running every hour.
+    - name: Read this host's current domain role (live, not from the fact cache)
+      ansible.windows.setup:
+        gather_subset: ['!all', '!min', 'windows_domain']
+
     - name: Point DNS at the domain controller until this host is promoted
       when: (ansible_facts['windows_domain_role'] | default('')) is not search('domain controller')
       block:

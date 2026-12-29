@@ -200,12 +200,27 @@ esac
 FAILED=()
 PASSED=()
 
+# RE-GATHER FACTS ONCE PER CONVERGE. The first playbook this run actually starts
+# gets --flush-cache, which clears the cached facts of EVERY inventory host
+# (not just that play's), so each host is gathered once, by the first play
+# that reaches it, and every later playbook in this converge reads that.
+#
+# The one-hour fact_caching_timeout in ansible.cfg was meant to do this on its
+# own, and does not: ansible-core rewrites a host's cache entry, resetting its
+# age, whenever a task in a play on that host is an include_tasks or a set_fact
+# (cacheable or not). The baseline role's include_tasks and the AD plays'
+# credential check do that every hour, so Windows facts were never re-gathered
+# after the first converge (adds estate: gathered once on 24 Dec 2026, still
+# the pre-promotion facts five days later) and Linux facts were re-gathered
+# only when an hour happened to pass between two rewrites.
+FLUSH_CACHE=(--flush-cache)
+
 for play in "${PLAYS[@]}"; do
   [ -f "$play" ] || { echo "SKIP (missing): $play"; continue; }
   echo "=============================================================="
   echo ">>> $play"
   echo "=============================================================="
-  if ansible-playbook "$play" \
+  if ansible-playbook "$play" "${FLUSH_CACHE[@]}" \
         -e "rolling_batch=${ROLLING_BATCH}" \
         -e "max_fail_pct=${MAX_FAIL_PCT}"; then
     PASSED+=("$play")
@@ -214,6 +229,7 @@ for play in "${PLAYS[@]}"; do
     echo "!!! FAILED (exit ${rc}): $play — continuing with the remaining playbooks"
     FAILED+=("$play")
   fi
+  FLUSH_CACHE=()
 done
 
 echo

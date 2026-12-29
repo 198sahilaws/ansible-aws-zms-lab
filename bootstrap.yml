@@ -81,16 +81,38 @@
     - name: Apply a changed unit before anything else can fail
       ansible.builtin.meta: flush_handlers
 
+    # Every version in requirements.yml is an exact pin, so once the pinned
+    # versions are installed there is nothing to fetch. Check that first with
+    # --offline, which never contacts Galaxy: it exits 0 when every pin is
+    # already installed and non-zero when one is missing. Only then go online.
+    # Before this, every bootstrap ran `install --upgrade`, which asks Galaxy
+    # even when nothing would change, so a Galaxy outage failed every tick on
+    # every control node (all four, from 28 Dec 2026: "HTTP Code: 503, Message:
+    # Service Unavailable", every 30 minutes) although nothing was missing.
+    # rc is tested rather than `is failed`, so failed_when: false is safe here.
+    - name: Check whether the pinned collections are already installed (no network)
+      ansible.builtin.command:
+        cmd: ansible-galaxy collection install --offline -r requirements.yml
+        chdir: "{{ playbook_dir }}"
+      register: galaxy_offline
+      changed_when: false
+      failed_when: false
+      become: false
+
     - name: Install required collections
       # Use the ansible-galaxy CLI directly so this does not depend on
       # community.general already being installed — that is one of the very
       # collections this task installs (chicken-and-egg on a bare ansible-core node).
+      # Runs only when a pin is not installed yet (a new node, or a changed
+      # requirements.yml). A Galaxy outage then still fails the bootstrap, as it
+      # should: the node is missing something it needs.
       ansible.builtin.command:
         cmd: ansible-galaxy collection install --upgrade -r requirements.yml
         chdir: "{{ playbook_dir }}"
       register: galaxy_install
       changed_when: "'Installing' in galaxy_install.stdout or 'Downloading' in galaxy_install.stdout"
       become: false
+      when: galaxy_offline.rc != 0
 
     - name: Confirm the dynamic inventory resolves
       ansible.builtin.command: ansible-inventory -i inventory/aws_ec2.yml --graph
